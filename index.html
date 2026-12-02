@@ -19,7 +19,6 @@ input,select,textarea{width:100%;padding:11px;margin:6px 0;border-radius:12px;bo
 .hidden{display:none!important}
 .talla{display:inline-block;background:#eee;padding:8px 12px;border-radius:20px;margin:3px;cursor:pointer;border:2px solid #ddd;font-weight:800;font-size:13px}
 .talla.sel{background:#8B4513;color:#fff;border-color:#8B4513}
-.talla.agot{background:#ccc;color:#888;border-color:#bbb;opacity:.6;text-decoration:line-through;cursor:not-allowed}
 .carrito-item{background:#1a0f08;padding:11px;border-radius:12px;margin:6px 0;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .check-talla{display:inline-block;background:#3a2410;padding:9px 11px;border-radius:12px;margin:3px;cursor:pointer;font-size:14px}
 .check-talla.activa{background:#25D366;color:#fff}
@@ -54,9 +53,13 @@ input,select,textarea{width:100%;padding:11px;margin:6px 0;border-radius:12px;bo
 .file-row{display:flex;align-items:center;gap:8px;background:#fff;border:2px solid #ddd;border-radius:12px;padding:8px;overflow:hidden}
 .file-row input{margin:0;padding:0;border:0;background:transparent;color:#111;font-size:13px}
 .file-row span{font-size:12px;color:#666;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mayoreo-tag{background:#FFD700;color:#000;padding:6px 10px;border-radius:20px;font-size:12px;font-weight:900;display:inline-block;margin-top:6px}
 .mayoreo-activo{background:#e8f5e9;border:2px solid #25D366;padding:8px;border-radius:10px;font-size:13px;font-weight:800;color:#111;margin-top:8px}
 .precios-box{background:#f8f8f8;border-radius:10px;padding:10px;margin:8px 0;line-height:1.5}
+.cliente-card{background:#1a0f08;border:2px solid #555;border-radius:14px;padding:13px;margin:10px 0;line-height:1.5}
+.cliente-card.top{border-color:#FFD700;background:#2a2200}
+.historial-cliente{background:#fff;color:#111;border-radius:10px;padding:10px;margin-top:10px;font-size:13px;line-height:1.5}
+.resumen-ventas{background:#FFD700;color:#000;border-radius:14px;padding:14px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;text-align:center;margin:12px 0}
+.resumen-ventas div b{font-size:20px;display:block}
 </style>
 </head>
 <body>
@@ -170,7 +173,11 @@ input,select,textarea{width:100%;padding:11px;margin:6px 0;border-radius:12px;bo
 <button class="btn-verde" onclick="agregarProducto()" style="width:100%;padding:16px">💾 GUARDAR HUARACHE</button>
 <div id="msgGuardado" style="display:none;background:#25D366;color:#fff;padding:12px;border-radius:12px;margin-top:10px;font-weight:900;text-align:center"></div>
 <h3>📦 Mis Productos (<span id="contadorProductos">0</span>)</h3><div id="adminProductos"></div>
-<h3>👥 Cuentas de Clientes (<span id="contadorClientes">0</span>)</h3><div id="adminClientes"></div>
+<h3>📊 Control de Ventas por Cliente (<span id="contadorClientes">0</span>)</h3>
+<div id="resumenVentasAdmin"></div>
+<input id="buscadorClientes" placeholder="🔍 Buscar cliente por nombre o WhatsApp..." oninput="renderAdminClientes()" style="background:#fff;color:#000;border:2px solid #ddd">
+<select id="ordenClientes" onchange="renderAdminClientes()" style="background:#fff;color:#000;border:2px solid #ddd"><option value="masDinero">Ordenar: Los que más te compran 💰</option><option value="masPedidos">Ordenar: Los que más pedidos tienen 📦</option><option value="recientes">Ordenar: Más recientes 🕒</option><option value="nombre">Ordenar: Por nombre 🔤</option></select>
+<div id="adminClientes"></div>
 <h3>🧾 Ventas / Pedidos para Autorizar</h3>
 <p style="font-size:13px">RECOGER: PENDIENTE → PREPARANDO / LISTO → ENTREGADO<br>ENVÍO: PENDIENTE → PREPARANDO → ENVIANDO → ENTREGADO</p>
 <div id="adminVentas"></div>
@@ -209,6 +216,7 @@ let SESION = JSON.parse(localStorage.getItem('huarachesSesion') || 'null');
 let firebaseActivo = false;
 let dbRef = null;
 let ultimoGuardado = "";
+let historialAbierto = {};
 function esMayoreoTotal(totalPares){ return totalPares >= 6; }
 function precioUnitario(producto, totalPares){
   if(producto.precioMayoreo && esMayoreoTotal(totalPares)) return producto.precioMayoreo;
@@ -232,7 +240,7 @@ function initFirebase(){
       if(data.clientes) CLIENTES = data.clientes; else CLIENTES = [];
       if(data.claveAdmin) CLAVE_ADMIN = data.claveAdmin;
       DB.productos.forEach(p=>{if(!p.imgs) p.imgs=[p.img]; if(p.precioMayoreo===undefined) p.precioMayoreo=null; if(!p.stock) p.stock={};});
-      DB.pedidos.forEach(p=>{if(!p.estado) p.estado='PENDIENTE'; if(p.estado==='AUTORIZADO') p.estado='PREPARANDO'; if(p.stockDescontado===undefined) p.stockDescontado=true;});
+      DB.pedidos.forEach(p=>{if(!p.estado) p.estado='PENDIENTE'; if(p.estado==='AUTORIZADO') p.estado='PREPARANDO';});
       document.getElementById('estadoNube').innerText = "☁️ Conectado en vivo - Todo se sincroniza";
       renderTienda(); renderCarrito(); renderPagosCliente(); aplicarConfig(); renderCuenta();
       if(adminAbierto) renderAdmin();
@@ -318,7 +326,7 @@ let nom=document.getElementById('cliNombre').value.trim(); let whats=limpiarWhat
 if(!nom||whats.length<10||!pass){alert('Para crear cuenta llena nombre, número de 10 dígitos y contraseña'); return;}
 let existe=CLIENTES.find(c=>c.whats===whats);
 if(existe){alert('Ya tienes cuenta con ese número, dale a ENTRAR'); return;}
-let nuevo={nombre:nom,whats:whats,pass:pass,fecha:new Date().toLocaleString()};
+let nuevo={nombre:nom,whats:whats,pass:pass,fecha:new Date().toLocaleString(),notas:''};
 CLIENTES.push(nuevo); guardarClientes(); SESION={nombre:nom,whats:whats}; guardarSesion();
 alert('✅ Cuenta creada. Bienvenido '+nom); renderCuenta(); ir('tienda');
 }
@@ -409,19 +417,22 @@ function tallasVisibles(p){
   if(!p.stock) return [];
   return TALLAS_TODAS.filter(t=> p.stock.hasOwnProperty(t));
 }
+function tallasDisponiblesTienda(p){
+  return tallasVisibles(p).filter(t=> (p.stock[t]||0) > 0);
+}
 function renderTienda(){
   let q=(document.getElementById('buscador').value||'').toLowerCase(); let h='';
   DB.productos.forEach((p,i)=>{
     if(!p.nombre.toLowerCase().includes(q)) return;
     if(cantSel[i]===undefined) cantSel[i]=0; if(fotoPrincipal[i]===undefined) fotoPrincipal[i]=0;
     let imgs=p.imgs||[p.img]; let fotoActual=imgs[fotoPrincipal[i]]||imgs[0];
-    let tallasVis=tallasVisibles(p);
+    let tallasVis=tallasDisponiblesTienda(p);
     let tallas='';
     tallasVis.forEach(t=>{
-      let cant=p.stock[t]||0; let agot=cant<=0;
-      tallas+='<span class="talla '+(tallaSel[i]==t?'sel':'')+' '+(agot?'agot':'')+'" onclick="'+(agot?'':'elegirTalla('+i+','+t+')')+'">'+t+' '+(agot?' - AGOTADO':' - '+cant+' disp.')+'</span>';
+      let cant=p.stock[t]||0;
+      tallas+='<span class="talla '+(tallaSel[i]==t?'sel':'')+'" onclick="elegirTalla('+i+','+t+')">'+t+' - '+cant+' disp.</span>';
     });
-    if(!tallas) tallas='<p style="font-size:12px;color:#888">Sin tallas seleccionadas</p>';
+    if(!tallas) tallas='<p style="font-size:13px;color:#888;background:#f8f8f8;padding:10px;border-radius:10px">😔 Por el momento sin stock - Vuelve pronto</p>';
     let minis=''; imgs.forEach((f,idx)=>{minis+='<img src="'+f+'" class="'+(fotoPrincipal[i]==idx?'sel':'')+'" onclick="event.stopPropagation();cambiarFotoPrincipal('+i+','+idx+')">';});
     let totalEnCarrito = carrito.length + (cantSel[i]||0);
     let esMay = p.precioMayoreo && esMayoreoTotal(totalEnCarrito);
@@ -487,10 +498,8 @@ function renderCarrito(){
 }
 function quitarGrupo(nombreEncoded, talla){
   let nombre=decodeURIComponent(nombreEncoded);
-  let antes=carrito.length;
   carrito=carrito.filter(c=>!(c.nombre===nombre && String(c.talla)===String(talla)));
   renderCarrito();
-  if(carrito.length===antes) alert('No se pudo borrar, intenta de nuevo');
 }
 function pedirWhatsApp(){
 if(carrito.length===0){alert('Tu carrito está vacío'); return;}
@@ -545,9 +554,7 @@ abrirWhatsCliente(p,'Hola '+p.cliente+' 🚚 Soy de '+CONFIG.nombre+'. ¡Tu pedi
 }
 function marcarEntregado(i){
 let p=DB.pedidos[i];
-let textoRecoger='¿Ya lo recogió el cliente?';
-let textoEnvio='¿Ya le llegó al cliente?';
-if(!confirm(esRecoger(p)?textoRecoger:textoEnvio)) return;
+if(!confirm(esRecoger(p)?'¿Ya lo recogió el cliente?':'¿Ya le llegó al cliente?')) return;
 p.estado='ENTREGADO'; guardar(); renderAdmin();
 abrirWhatsCliente(p,'Hola '+p.cliente+' ✅ Soy de '+CONFIG.nombre+'. Tu pedido ya quedó ENTREGADO. ¡Gracias por tu compra! 🙏%0A%0ATotal: $'+p.total+' MXN');
 }
@@ -555,7 +562,7 @@ function rechazarPedido(i){
 let p=DB.pedidos[i];
 if(!confirm('¿Rechazar? No llegó el pago. El stock va a REGRESAR solo a la tienda.')) return;
 p.estado='RECHAZADO';
-if(p.stockDescontado){ regresarStock(p.items); p.stockDescontado=false; }
+if(p.stockDescontado!==false){ regresarStock(p.items); p.stockDescontado=false; }
 guardar(); renderAdmin(); renderTienda();
 abrirWhatsCliente(p,'Hola '+p.cliente+' 🔴 Soy de '+CONFIG.nombre+'. Tu pedido de $'+p.total+' MXN quedó RECHAZADO porque no llegó tu pago.%0A%0AMándame tu comprobante porfa para revisarlo.%0A%0APago: '+p.pago);
 }
@@ -567,6 +574,74 @@ window.open('https://wa.me/'+tel+'?text='+texto,'_blank');
 function avisarStatusCliente(i,msg){
 let p=DB.pedidos[i]; abrirWhatsCliente(p,msg);
 }
+function datosCliente(whats){
+  let pedidos=DB.pedidos.filter(p=>limpiarWhats(p.whats)===limpiarWhats(whats));
+  let vendidos=pedidos.filter(p=>p.estado!=='RECHAZADO' && p.estado!=='PENDIENTE');
+  let entregados=pedidos.filter(p=>p.estado==='ENTREGADO');
+  let totalVendido=vendidos.reduce((s,p)=>s+(p.total||0),0);
+  let totalPares=vendidos.reduce((s,p)=>s+(p.items?p.items.length:0),0);
+  let ultima=pedidos.length?pedidos[pedidos.length-1].fecha:'Nunca';
+  return {pedidos, vendidos, entregados, totalVendido, totalPares, ultima};
+}
+function toggleHistorialCliente(whats){
+  historialAbierto[whats]=!historialAbierto[whats];
+  renderAdminClientes();
+}
+function guardarNotaCliente(whats){
+  let el=document.getElementById('nota-'+whats);
+  if(!el) return;
+  let c=CLIENTES.find(x=>limpiarWhats(x.whats)===limpiarWhats(whats));
+  if(c){ c.notas=el.value; guardar(); alert('✅ Nota guardada'); }
+}
+function whatsappCliente(whats, nombre){
+  let tel=(whats||'').replace(/\D/g,''); if(tel.length===10) tel='52'+tel;
+  window.open('https://wa.me/'+tel+'?text='+encodeURIComponent('Hola '+nombre+' 👡 Soy de '+CONFIG.nombre+'. ¿Cómo te va con tus huaraches? Tenemos modelos nuevos 🙏'),' _blank');
+}
+function renderAdminClientes(){
+  let cont=document.getElementById('adminClientes'); if(!cont) return;
+  let resumenEl=document.getElementById('resumenVentasAdmin');
+  let buscador=(document.getElementById('buscadorClientes')?.value||'').toLowerCase();
+  let orden=document.getElementById('ordenClientes')?.value||'masDinero';
+  let todos=[];
+  let mapa={};
+  CLIENTES.forEach(c=>{ mapa[limpiarWhats(c.whats)]=c; todos.push(c); });
+  DB.pedidos.forEach(p=>{
+    let w=limpiarWhats(p.whats);
+    if(!mapa[w]){ let nuevo={nombre:p.cliente,whats:w,pass:'',fecha:p.fecha,notas:'',sinCuenta:true}; mapa[w]=nuevo; todos.push(nuevo); }
+  });
+  let totalVendidoGeneral=DB.pedidos.filter(p=>p.estado!=='RECHAZADO' && p.estado!=='PENDIENTE').reduce((s,p)=>s+(p.total||0),0);
+  let totalPedidosValidos=DB.pedidos.filter(p=>p.estado!=='RECHAZADO').length;
+  let totalParesGeneral=DB.pedidos.filter(p=>p.estado!=='RECHAZADO').reduce((s,p)=>s+(p.items?p.items.length:0),0);
+  if(resumenEl) resumenEl.innerHTML='<div class="resumen-ventas"><div>💰 Total Vendido<b>$'+totalVendidoGeneral+' MXN</b><small>Sin contar rechazados</small></div><div>📦 Pedidos<b>'+totalPedidosValidos+'</b><small>Validos</small></div><div>👥 Clientes<b>'+todos.length+'</b><small>Con y sin cuenta</small></div></div><p style="font-size:12px;text-align:center;margin:0">Total pares vendidos: <b>'+totalParesGeneral+'</b></p>';
+  let lista=todos.map(c=>{ let d=datosCliente(c.whats); return {cliente:c, ...d}; });
+  if(buscador) lista=lista.filter(x=> x.cliente.nombre.toLowerCase().includes(buscador) || (x.cliente.whats||'').includes(buscador));
+  if(orden==='masDinero') lista.sort((a,b)=>b.totalVendido-a.totalVendido);
+  if(orden==='masPedidos') lista.sort((a,b)=>b.pedidos.length-a.pedidos.length);
+  if(orden==='recientes') lista.sort((a,b)=>(b.pedidos.length?b.pedidos[b.pedidos.length-1].fecha:'').localeCompare(a.pedidos.length?a.pedidos[a.pedidos.length-1].fecha:''));
+  if(orden==='nombre') lista.sort((a,b)=>a.cliente.nombre.localeCompare(b.cliente.nombre));
+  document.getElementById('contadorClientes').innerText=todos.length;
+  if(!lista.length){ cont.innerHTML='<p>Sin clientes todavía</p>'; return; }
+  let maxDinero=Math.max(...lista.map(x=>x.totalVendido),0);
+  let h='';
+  lista.forEach((x,idx)=>{
+    let c=x.cliente;
+    let esTop = x.totalVendido>0 && x.totalVendido===maxDinero;
+    let pendientes=x.pedidos.filter(p=>p.estado==='PENDIENTE').length;
+    let historial='';
+    if(historialAbierto[c.whats]){
+      if(!x.pedidos.length) historial='<div class="historial-cliente">Sin pedidos todavía</div>';
+      else {
+        historial='<div class="historial-cliente"><b>📋 Historial de '+c.nombre+':</b><br>';
+        x.pedidos.slice().reverse().forEach(p=>{
+          historial+='• '+p.fecha+' - <b>$'+p.total+'</b> - '+p.estado+' - '+(p.items?p.items.map(it=>it.nombre+' T.'+it.talla).join(', '):'')+'<br>';
+        });
+        historial+='</div>';
+      }
+    }
+    h+='<div class="cliente-card '+(esTop?'top':'')+'">'+(esTop?'🏆 <b>MEJOR CLIENTE</b><br>':'')+'<b>👤 '+c.nombre+'</b> '+(c.sinCuenta?'<span style="background:#FFD700;color:#000;padding:2px 8px;border-radius:10px;font-size:11px">SIN CUENTA - Pidió por WhatsApp</span>':'')+'<br>WhatsApp: '+c.whats+'<br>📦 Pedidos: <b>'+x.pedidos.length+'</b> '+(pendientes?' <span style="background:#FF9800;color:#fff;padding:2px 8px;border-radius:10px;font-size:11px">'+pendientes+' PENDIENTE</span>':'')+' | 👟 Pares comprados: <b>'+x.totalPares+'</b><br>💰 Total que te ha comprado: <b>$'+x.totalVendido+' MXN</b> | ✅ Entregados: '+x.entregados.length+'<br>🕒 Última compra: '+x.ultima+'<br><label style="font-size:12px">📝 Nota privada (solo tú la ves):</label><input id="nota-'+c.whats+'" value="'+(c.notas||'').replace(/"/g,'')+'" placeholder="Ej: Cliente fiel, le gusta el café, paga rápido" style="background:#fff;color:#000;border:2px solid #ddd;margin:4px 0"><button class="btn-gris" style="padding:8px 12px;font-size:12px" onclick="guardarNotaCliente(\''+c.whats+'\')">💾 Guardar nota</button><br><div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn-cafe" style="font-size:12px" onclick="toggleHistorialCliente(\''+c.whats+'\')">📋 '+(historialAbierto[c.whats]?'Ocultar historial':'Ver historial')+'</button><button class="btn-verde" style="font-size:12px" onclick="whatsappCliente(\''+c.whats+'\',\''+c.nombre.replace(/'/g,'')+'\')">📲 WhatsApp</button></div>'+historial+'</div>';
+  });
+  cont.innerHTML=h;
+}
 function renderAdminProductos(){
 let h=''; DB.productos.forEach((p,i)=>{let imgs=p.imgs||[p.img]; let minis=''; imgs.forEach(f=>{minis+='<img src="'+f+'" style="width:60px;height:60px;object-fit:cover;border-radius:8px">';}); let stockTxt=tallasVisibles(p).map(t=>t+': '+(p.stock[t]||0)).join(' | ') || 'Sin tallas'; h+='<div style="background:#1a0f08;padding:14px;border-radius:12px;margin:8px 0"><b>'+p.nombre+'</b> - Menudeo $'+p.precio+(p.precioMayoreo?' <span style="background:#FFD700;color:#000;padding:2px 8px;border-radius:10px;font-size:11px">MAYOREO $'+p.precioMayoreo+' (6+ total)</span>':'')+'<br><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">'+minis+'</div>Stock (solo las que elegiste): '+stockTxt+'<br><button class="btn-rojo" style="margin-top:8px" onclick="borrarProducto('+i+')">🗑️ Eliminar</button></div>';});
 document.getElementById('adminProductos').innerHTML=h||'<p>Sin productos</p>';
@@ -576,10 +651,7 @@ function renderAdmin(){
 let checks=''; TALLAS_TODAS.forEach(t=>{checks+='<span class="check-talla '+(activasAdmin[t]?'activa':'')+'" onclick="toggleTallaAdmin('+t+')">'+(activasAdmin[t]?'✅':'')+' Talla '+t+'</span>';}); document.getElementById('checkTallas').innerHTML=checks;
 let cant=''; TALLAS_TODAS.forEach(t=>{if(activasAdmin[t]) cant+='<label>Talla '+t+'</label><input type="number" id="cant-'+t+'" value="'+(tallasAdmin[t]||1)+'">';}); document.getElementById('cantTallas').innerHTML=cant||'<p>Pícale a las tallas que sí tienes</p>';
 renderAdminProductos();
-let ch=''; document.getElementById('contadorClientes').innerText=CLIENTES.length;
-if(!CLIENTES.length) ch='<p>Sin cuentas todavía</p>';
-CLIENTES.forEach(c=>{let np=DB.pedidos.filter(p=>limpiarWhats(p.whats)===c.whats).length; ch+='<div style="background:#1a0f08;padding:10px;border-radius:10px;margin:6px 0">👤 <b>'+c.nombre+'</b> - WhatsApp: '+c.whats+' - Pedidos: '+np+'</div>';});
-document.getElementById('adminClientes').innerHTML=ch;
+renderAdminClientes();
 let v=''; if(!DB.pedidos.length) v='<p>Sin pedidos todavía</p>';
 DB.pedidos.slice().reverse().forEach((p,idxRev)=>{
 let i=DB.pedidos.length-1-idxRev;
