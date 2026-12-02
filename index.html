@@ -54,6 +54,9 @@ input,select,textarea{width:100%;padding:11px;margin:6px 0;border-radius:12px;bo
 .file-row{display:flex;align-items:center;gap:8px;background:#fff;border:2px solid #ddd;border-radius:12px;padding:8px;overflow:hidden}
 .file-row input{margin:0;padding:0;border:0;background:transparent;color:#111;font-size:13px}
 .file-row span{font-size:12px;color:#666;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mayoreo-tag{background:#FFD700;color:#000;padding:6px 10px;border-radius:20px;font-size:12px;font-weight:900;display:inline-block;margin-top:6px}
+.mayoreo-activo{background:#e8f5e9;border:2px solid #25D366;padding:8px;border-radius:10px;font-size:13px;font-weight:800;color:#111;margin-top:8px}
+.precios-box{background:#f8f8f8;border-radius:10px;padding:10px;margin:8px 0;line-height:1.5}
 </style>
 </head>
 <body>
@@ -89,6 +92,7 @@ input,select,textarea{width:100%;padding:11px;margin:6px 0;border-radius:12px;bo
 <div id="view-carrito" class="card hidden">
 <h2>🛒 Tu Carrito</h2>
 <button class="btn-gris" onclick="ir('tienda')">← Seguir comprando</button>
+<div id="avisoMayoreoCarrito" style="display:none;background:#FFD700;color:#000;padding:12px;border-radius:12px;font-weight:900;margin:10px 0;text-align:center"></div>
 <div id="carrito" style="margin-top:12px"></div>
 <h3 id="totalCarrito">Total: $0 MXN</h3>
 <div class="envio-box">
@@ -154,14 +158,16 @@ input,select,textarea{width:100%;padding:11px;margin:6px 0;border-radius:12px;bo
 <button class="btn-amarillo" onclick="cambiarClave()" style="width:100%">💾 CAMBIAR CONTRASEÑA</button>
 </div>
 <h3>Subir Huarache Nuevo</h3>
-<input id="pNombre" placeholder="Nombre"><input id="pPrecio" type="number" placeholder="Precio">
+<input id="pNombre" placeholder="Nombre">
+<input id="pPrecio" type="number" placeholder="Precio Menudeo - Ej: 350">
+<input id="pPrecioMayoreo" type="number" placeholder="Precio Mayoreo (6 o más pares en TOTAL) - Ej: 280 - Si lo dejas vacío, no hay mayoreo">
 <textarea id="pDesc" placeholder="Descripción"></textarea>
 <label><b>📸 Fotos del huarache (puedes elegir varias, ya se comprimen solas):</b></label>
 <input type="file" id="pFotoFile" accept="image/*" multiple onchange="previewFotos(event)">
 <div id="previewFotosAdmin" class="mini-admin"></div>
 <div id="infoFotos" style="font-size:12px;color:#FFD700"></div>
 <input id="pImg" placeholder="O pega link de foto">
-<label><b>👟 Tallas que SÍ tienes:</b></label><div id="checkTallas"></div><div id="cantTallas"></div>
+<label><b>👟 Tallas que SÍ tienes (12 al 29) - Solo las que piques salen en tienda:</b></label><div id="checkTallas"></div><div id="cantTallas"></div>
 <button class="btn-verde" onclick="agregarProducto()" style="width:100%;padding:16px">💾 GUARDAR HUARACHE</button>
 <div id="msgGuardado" style="display:none;background:#25D366;color:#fff;padding:12px;border-radius:12px;margin-top:10px;font-weight:900;text-align:center"></div>
 <h3>📦 Mis Productos (<span id="contadorProductos">0</span>) - Este es el stock que ve el cliente</h3><div id="adminProductos"></div>
@@ -195,6 +201,7 @@ const FIREBASE_CONFIG = {
   appId: "1:511786114871:web:9031f7c84678b64e6a44b2"
 };
 const ENVIA_API_KEY = "c155d0d4bbe340ba47e961c8f26c1174ac6ee9b0800a88e28377e716707ab6f9";
+const TALLAS_TODAS = [12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29];
 let CLAVE_ADMIN = localStorage.getItem('claveAdminHuaraches') || "1234";
 let CONFIG = {nombre:"HUARACHES SHOP",ciudad:"Iguala, Guerrero",telefono:"5217330000000",cpOrigen:"40000",pagos:[]};
 let DB = {productos:[],pedidos:[]};
@@ -203,6 +210,11 @@ let SESION = JSON.parse(localStorage.getItem('huarachesSesion') || 'null');
 let firebaseActivo = false;
 let dbRef = null;
 let ultimoGuardado = "";
+function esMayoreoTotal(totalPares){ return totalPares >= 6; }
+function precioUnitario(producto, totalPares){
+  if(producto.precioMayoreo && esMayoreoTotal(totalPares)) return producto.precioMayoreo;
+  return producto.precio;
+}
 function initFirebase(){
   try{
     firebase.initializeApp(FIREBASE_CONFIG);
@@ -219,7 +231,7 @@ function initFirebase(){
       if(data.pedidos) DB.pedidos = data.pedidos; else DB.pedidos = [];
       if(data.clientes) CLIENTES = data.clientes; else CLIENTES = [];
       if(data.claveAdmin) CLAVE_ADMIN = data.claveAdmin;
-      DB.productos.forEach(p=>{if(!p.imgs) p.imgs=[p.img];});
+      DB.productos.forEach(p=>{if(!p.imgs) p.imgs=[p.img]; if(p.precioMayoreo===undefined) p.precioMayoreo=null; if(!p.stock) p.stock={};});
       DB.pedidos.forEach(p=>{if(!p.estado) p.estado='PENDIENTE'; if(p.estado==='AUTORIZADO') p.estado='PREPARANDO';});
       document.getElementById('estadoNube').innerText = "☁️ Conectado en vivo - Todo se sincroniza";
       renderTienda(); renderCarrito(); renderPagosCliente(); aplicarConfig(); renderCuenta();
@@ -231,7 +243,7 @@ function initFirebase(){
 function cargarLocal(){
   let c = JSON.parse(localStorage.getItem('configHuaraches') || 'null'); if(c) CONFIG = c; if(!CONFIG.pagos) CONFIG.pagos=[];
   let d = JSON.parse(localStorage.getItem('huarachesDB_FINAL5') || 'null'); if(d) DB = d;
-  if(DB.productos.length===0){DB.productos=[{nombre:"Huarache Cruzado Café",precio:350,desc:"Piel 100%",img:"https://images.unsplash.com/photo-1560343090-f0409e92791a?w=600",imgs:["https://images.unsplash.com/photo-1560343090-f0409e92791a?w=800"],stock:{23:5,24:5,25:0,26:4,27:2,28:0}}];}
+  if(DB.productos.length===0){DB.productos=[{nombre:"Huarache Cruzado Café",precio:350,precioMayoreo:280,desc:"Piel 100%",img:"https://images.unsplash.com/photo-1560343090-f0409e92791a?w=600",imgs:["https://images.unsplash.com/photo-1560343090-f0409e92791a?w=800"],stock:{23:5,24:5,25:2,26:4}}];}
   CLIENTES = JSON.parse(localStorage.getItem('huarachesClientes') || '[]');
   aplicarConfig(); renderTienda(); renderCarrito();
 }
@@ -251,7 +263,7 @@ function guardar(){
 function guardarClientes(){ guardar(); }
 function guardarSesion(){ localStorage.setItem('huarachesSesion',JSON.stringify(SESION)); }
 function guardarConfigCompleto(){ guardar(); }
-function guardarConfig(){CONFIG.nombre=document.getElementById('cfgNombre').value||CONFIG.nombre; CONFIG.ciudad=document.getElementById('cfgCiudad').value||CONFIG.ciudad; CONFIG.telefono=document.getElementById('cfgTelefono').value||CONFIG.telefono; CONFIG.cpOrigen=document.getElementById('cfgCPOrigen').value||CONFIG.cpOrigen; guardarConfigCompleto(); aplicarConfig(); actualizarInfoRecoger(); alert('✅ Guardado y sincronizado - El "Recoger en..." ya cambió en el carrito de todos');}
+function guardarConfig(){CONFIG.nombre=document.getElementById('cfgNombre').value||CONFIG.nombre; CONFIG.ciudad=document.getElementById('cfgCiudad').value||CONFIG.ciudad; CONFIG.telefono=document.getElementById('cfgTelefono').value||CONFIG.telefono; CONFIG.cpOrigen=document.getElementById('cfgCPOrigen').value||CONFIG.cpOrigen; guardarConfigCompleto(); aplicarConfig(); actualizarInfoRecoger(); alert('✅ Guardado y sincronizado');}
 function aplicarConfig(){
   document.getElementById('nombreTiendaHeader').innerText='👡 '+CONFIG.nombre.toUpperCase();
   document.getElementById('subTiendaHeader').innerText=CONFIG.ciudad+' 🔥';
@@ -264,12 +276,7 @@ function aplicarConfig(){
 }
 function actualizarInfoRecoger(){
   let info=document.getElementById('infoRecoger'); if(!info) return;
-  if(tipoEntrega==='local'){
-    info.style.display='block';
-    info.innerHTML='🏠 <b>Recoger en '+CONFIG.ciudad+'</b><br>CP: '+(CONFIG.cpOrigen||'40000')+' - GRATIS<br>Te avisamos por WhatsApp cuando esté listo.';
-  } else {
-    info.style.display='none';
-  }
+  if(tipoEntrega==='local'){ info.style.display='block'; info.innerHTML='🏠 <b>Recoger en '+CONFIG.ciudad+'</b><br>CP: '+(CONFIG.cpOrigen||'40000')+' - GRATIS<br>Te avisamos por WhatsApp cuando esté listo.'; } else { info.style.display='none'; }
 }
 function ir(v){if(v==='admin' && !adminAbierto){entrarAdmin(); return;} ['tienda','carrito','admin','cuenta','misPedidos'].forEach(x=>{let el=document.getElementById('view-'+x); if(el) el.classList.add('hidden');}); document.getElementById('view-'+v).classList.remove('hidden'); if(v==='tienda') renderTienda(); if(v==='carrito'){renderCarrito(); renderPagosCliente(); actualizarUICliente(); actualizarInfoRecoger();} if(v==='admin'){renderAdmin(); aplicarConfig();} if(v==='cuenta') renderCuenta(); if(v==='misPedidos') renderMisPedidos();}
 function salirAdmin(){adminAbierto=false; ir('tienda');}
@@ -340,7 +347,7 @@ let h='<p>Hola <b>'+SESION.nombre+'</b>, estos son tus pedidos:</p>';
 mis.slice().reverse().forEach(p=>{
 let e=textoEstadoPedido(p.estado);
 let cls=p.estado==='PREPARANDO'?'preparando':p.estado==='ENVIANDO'?'enviando':p.estado==='ENTREGADO'?'entregado':p.estado==='RECHAZADO'?'rechazado':'';
-h+='<div class="pedido-card '+cls+'"><b>'+e.icono+' '+p.estado+'</b><br>'+e.texto+'<br><b>Total: $'+p.total+' MXN</b> - '+p.fecha+'<br>Pago: '+p.pago+'<br>Envío: '+(p.envio||'')+'<br>Productos: '+p.items.map(it=>it.nombre+' Talla '+it.talla).join(', ')+'<br>';
+h+='<div class="pedido-card '+cls+'"><b>'+e.icono+' '+p.estado+'</b><br>'+e.texto+'<br><b>Total: $'+p.total+' MXN</b> - '+p.fecha+'<br>Pago: '+p.pago+'<br>Envío: '+(p.envio||'')+'<br>Productos: '+p.items.map(it=>it.nombre+' Talla '+it.talla+' ($'+it.precio+')').join(', ')+'<br>';
 if(p.comprobante) h+='<img src="'+p.comprobante+'" style="width:100%;max-height:200px;object-fit:contain;background:#000;border-radius:10px;margin:8px 0">';
 h+='</div>';
 });
@@ -386,12 +393,78 @@ let primera=paqs.find(p=>p.entra!==false); if(primera){paqueteriaSel=primera.nom
 }
 function elegirPaqueteriaExacta(nombre,precio){paqueteriaSel=nombre; costoEnvio=precio; mostrarPaqueteriasPorCP();}
 function cambiarEntrega(){tipoEntrega=document.getElementById('tipoEntrega').value; document.getElementById('boxEnvio').classList.toggle('hidden',tipoEntrega==='local'); if(tipoEntrega==='local'){costoEnvio=0; renderCarrito();} actualizarInfoRecoger();}
-function renderTienda(){let q=(document.getElementById('buscador').value||'').toLowerCase(); let h=''; DB.productos.forEach((p,i)=>{if(!p.nombre.toLowerCase().includes(q)) return; if(cantSel[i]===undefined) cantSel[i]=0; if(fotoPrincipal[i]===undefined) fotoPrincipal[i]=0; let imgs=p.imgs||[p.img]; let fotoActual=imgs[fotoPrincipal[i]]||imgs[0]; let tallas=''; [23,24,25,26,27,28].forEach(t=>{let cant=p.stock[t]||0; let agot=cant<=0; tallas+='<span class="talla '+(tallaSel[i]==t?'sel':'')+' '+(agot?'agot':'')+'" onclick="'+(agot?'':'elegirTalla('+i+','+t+')')+'">'+t+' '+(agot?' - AGOTADO':' - '+cant+' disp.')+'</span>';}); let minis=''; imgs.forEach((f,idx)=>{minis+='<img src="'+f+'" class="'+(fotoPrincipal[i]==idx?'sel':'')+'" onclick="event.stopPropagation();cambiarFotoPrincipal('+i+','+idx+')">';}); h+='<div class="prod"><img src="'+fotoActual+'" onclick="abrirGaleria('+i+','+(fotoPrincipal[i]||0)+')"><div style="text-align:center;font-size:12px;color:#666">👆 Pícale a la foto para ver todas ('+imgs.length+')</div><div class="mini-fotos">'+minis+'</div><div class="prod-body"><h3 style="margin:0;font-size:16px">'+p.nombre+'</h3><p style="font-size:14px;margin:6px 0">'+p.desc+'</p><div class="price">$'+p.precio+' MXN</div><p style="font-size:14px"><b>Elige tu talla:</b></p>'+tallas+'<div class="cant-box"><button class="cant-btn" onclick="cambiarCant('+i+',-1)" '+(cantSel[i]<=0?'disabled':'')+'>-</button><span class="cant-num">'+cantSel[i]+'</span><span>par(es)</span><button class="cant-btn" onclick="cambiarCant('+i+',1)">+</button></div><button class="btn-cafe" style="width:100%;padding:13px" onclick="agregarCarrito('+i+')">🛒 AGREGAR AL CARRITO</button></div></div>';}); document.getElementById('listaProductos').innerHTML=h||'<p>Sin huaraches - El admin todavía no sube productos</p>'; actualizarUICliente();}
+function tallasVisibles(p){
+  if(!p.stock) return [];
+  return TALLAS_TODAS.filter(t=> p.stock.hasOwnProperty(t));
+}
+function renderTienda(){
+  let q=(document.getElementById('buscador').value||'').toLowerCase(); let h='';
+  DB.productos.forEach((p,i)=>{
+    if(!p.nombre.toLowerCase().includes(q)) return;
+    if(cantSel[i]===undefined) cantSel[i]=0; if(fotoPrincipal[i]===undefined) fotoPrincipal[i]=0;
+    let imgs=p.imgs||[p.img]; let fotoActual=imgs[fotoPrincipal[i]]||imgs[0];
+    let tallasVis=tallasVisibles(p);
+    let tallas='';
+    tallasVis.forEach(t=>{
+      let cant=p.stock[t]||0; let agot=cant<=0;
+      tallas+='<span class="talla '+(tallaSel[i]==t?'sel':'')+' '+(agot?'agot':'')+'" onclick="'+(agot?'':'elegirTalla('+i+','+t+')')+'">'+t+' '+(agot?' - AGOTADO':' - '+cant+' disp.')+'</span>';
+    });
+    if(!tallas) tallas='<p style="font-size:12px;color:#888">Sin tallas seleccionadas</p>';
+    let minis=''; imgs.forEach((f,idx)=>{minis+='<img src="'+f+'" class="'+(fotoPrincipal[i]==idx?'sel':'')+'" onclick="event.stopPropagation();cambiarFotoPrincipal('+i+','+idx+')">';});
+    let totalEnCarrito = carrito.length + (cantSel[i]||0);
+    let esMay = p.precioMayoreo && esMayoreoTotal(totalEnCarrito);
+    let precioMostrar = esMay ? p.precioMayoreo : p.precio;
+    let cajaPrecios='<div class="precios-box"><div style="font-size:18px"><b>Menudeo:</b> $'+p.precio+' MXN</div>';
+    if(p.precioMayoreo) cajaPrecios+='<div style="font-size:18px;color:#8B4513"><b>Mayoreo:</b> $'+p.precioMayoreo+' MXN <span style="font-size:12px;color:#111">(6+ pares en TOTAL, mezclados)</span></div>';
+    cajaPrecios+='</div>';
+    let avisoMayoreo='';
+    if(p.precioMayoreo){
+      if(esMay) avisoMayoreo='<div class="mayoreo-activo">✅ Ya te aplica MAYOREO: $'+p.precioMayoreo+' c/u porque llevas '+totalEnCarrito+' pares en total</div>';
+      else if(totalEnCarrito>0) avisoMayoreo='<div style="font-size:12px;color:#666;margin-top:6px">Llevas '+totalEnCarrito+' pares. Te faltan '+(6-totalEnCarrito)+' para mayoreo (puedes mezclar modelos)</div>';
+      else avisoMayoreo='<div style="font-size:12px;color:#666;margin-top:6px">Lleva 6 pares en total (mezclados) y te sale a mayoreo</div>';
+    }
+    h+='<div class="prod"><img src="'+fotoActual+'" onclick="abrirGaleria('+i+','+(fotoPrincipal[i]||0)+')"><div style="text-align:center;font-size:12px;color:#666">👆 Pícale a la foto para ver todas ('+imgs.length+')</div><div class="mini-fotos">'+minis+'</div><div class="prod-body"><h3 style="margin:0;font-size:16px">'+p.nombre+'</h3><p style="font-size:14px;margin:6px 0">'+p.desc+'</p>'+cajaPrecios+avisoMayoreo+'<p style="font-size:14px"><b>Elige tu talla (12 al 29 - solo las que hay):</b></p>'+tallas+'<div class="cant-box"><button class="cant-btn" onclick="cambiarCant('+i+',-1)" '+(cantSel[i]<=0?'disabled':'')+'>-</button><span class="cant-num">'+cantSel[i]+'</span><span>par(es)</span><button class="cant-btn" onclick="cambiarCant('+i+',1)">+</button></div><button class="btn-cafe" style="width:100%;padding:13px" onclick="agregarCarrito('+i+')">🛒 AGREGAR AL CARRITO</button></div></div>';
+  });
+  document.getElementById('listaProductos').innerHTML=h||'<p>Sin huaraches - El admin todavía no sube productos</p>'; actualizarUICliente();
+}
 function cambiarCant(i,d){cantSel[i]=Math.max(0,(cantSel[i]||0)+d); renderTienda();}
 function elegirTalla(i,t){tallaSel[i]=t; renderTienda();}
-function agregarCarrito(i){let t=tallaSel[i]; if(!t){alert('⚠️ Primero elige una talla'); return;} let cant=cantSel[i]||0; if(cant<=0){alert('⚠️ Pícale a +'); return;} let p=DB.productos[i]; if((p.stock[t]||0)<cant){alert('Solo quedan '+(p.stock[t]||0)); return;} for(let k=0;k<cant;k++) carrito.push({nombre:p.nombre,precio:p.precio,talla:t}); cantSel[i]=0; renderTienda(); renderCarrito(); alert('✅ Agregado');}
-function renderCarrito(){let h='', total=0; let grupo={}; carrito.forEach(c=>{let key=c.nombre+'|'+c.talla; if(!grupo[key]) grupo[key]={nombre:c.nombre,talla:c.talla,precio:c.precio,cant:0}; grupo[key].cant++;}); for(let key in grupo){let c=grupo[key]; total+=c.precio*c.cant; h+='<div class="carrito-item"><span><b>'+c.cant+'x '+c.nombre+'</b><br>Talla '+c.talla+' - $'+c.precio+' c/u = $'+(c.precio*c.cant)+'</span><button class="btn-gris" onclick="quitarGrupo(\''+key+'\')">✖</button></div>';} document.getElementById('carrito').innerHTML=h||'<p>Carrito vacío.</p>'; document.getElementById('miniCarrito').innerText=carrito.length; document.getElementById('miniCarrito2').innerText=carrito.length; document.getElementById('totalCarrito').innerText='Total productos: $'+total+' MXN'; let totalFinal=total+(tipoEntrega==='envio'?costoEnvio:0); document.getElementById('totalFinal').innerText='Total + Envío ('+(tipoEntrega==='envio'?paqueteriaSel+' $'+costoEnvio:'Recoger en '+CONFIG.ciudad+' $0')+'): $'+totalFinal+' MXN';}
-function quitarGrupo(key){let parts=key.split('|'); carrito=carrito.filter(c=>!(c.nombre===parts[0] && String(c.talla)===parts[1])); renderCarrito();}
+function agregarCarrito(i){
+  let t=tallaSel[i]; if(!t){alert('⚠️ Primero elige una talla'); return;}
+  let cant=cantSel[i]||0; if(cant<=0){alert('⚠️ Pícale a +'); return;}
+  let p=DB.productos[i]; if((p.stock[t]||0)<cant){alert('Solo quedan '+(p.stock[t]||0)); return;}
+  for(let k=0;k<cant;k++) carrito.push({nombre:p.nombre,precio:p.precio,talla:t});
+  cantSel[i]=0; renderTienda(); renderCarrito();
+  let totalAhora=carrito.length;
+  if(p.precioMayoreo && esMayoreoTotal(totalAhora)) alert('✅ Agregado - Ya llevas '+totalAhora+' pares, te aplica MAYOREO en todo');
+  else alert('✅ Agregado');
+}
+function calcularCarritoConMayoreo(){
+  let totalPares=carrito.length;
+  let items=[];
+  carrito.forEach(c=>{
+    let prod=DB.productos.find(x=>x.nombre===c.nombre);
+    let precio = prod ? precioUnitario(prod, totalPares) : c.precio;
+    items.push({nombre:c.nombre,precio:precio,talla:c.talla});
+  });
+  return items;
+}
+function renderCarrito(){
+  let items=calcularCarritoConMayoreo();
+  let h='', total=0; let grupo={};
+  items.forEach(c=>{let key=c.nombre+'|'+c.talla+'|'+c.precio; if(!grupo[key]) grupo[key]={nombre:c.nombre,talla:c.talla,precio:c.precio,cant:0}; grupo[key].cant++;});
+  for(let key in grupo){let c=grupo[key]; total+=c.precio*c.cant; let etiqueta=''; let prod=DB.productos.find(x=>x.nombre===c.nombre); if(prod && prod.precioMayoreo && c.precio===prod.precioMayoreo) etiqueta=' <span style="background:#FFD700;color:#000;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:900">MAYOREO</span>'; h+='<div class="carrito-item"><span><b>'+c.cant+'x '+c.nombre+'</b>'+etiqueta+'<br>Talla '+c.talla+' - $'+c.precio+' c/u = $'+(c.precio*c.cant)+'</span><button class="btn-gris" onclick="quitarGrupo(\''+key+'\')">✖</button></div>';}
+  document.getElementById('carrito').innerHTML=h||'<p>Carrito vacío.</p>';
+  let aviso=document.getElementById('avisoMayoreoCarrito');
+  if(aviso){
+    if(carrito.length>0 && esMayoreoTotal(carrito.length)) { aviso.style.display='block'; aviso.innerHTML='🔥 MAYOREO ACTIVO - Llevas '+carrito.length+' pares en total, todo a precio mayoreo'; }
+    else if(carrito.length>0 && carrito.length<6) { aviso.style.display='block'; aviso.style.background='#fff3cd'; aviso.innerHTML='Llevas '+carrito.length+' pares. Te faltan '+(6-carrito.length)+' para mayoreo (puedes mezclar modelos)'; }
+    else aviso.style.display='none';
+  }
+  document.getElementById('miniCarrito').innerText=carrito.length; document.getElementById('miniCarrito2').innerText=carrito.length; document.getElementById('totalCarrito').innerText='Total productos: $'+total+' MXN'; let totalFinal=total+(tipoEntrega==='envio'?costoEnvio:0); document.getElementById('totalFinal').innerText='Total + Envío ('+(tipoEntrega==='envio'?paqueteriaSel+' $'+costoEnvio:'Recoger en '+CONFIG.ciudad+' $0')+'): $'+totalFinal+' MXN';
+  return {items,total};
+}
+function quitarGrupo(key){let parts=key.split('|'); let nombre=parts[0]; let talla=parts[1]; let precio=parseInt(parts[2]); carrito=carrito.filter(c=>!(c.nombre===nombre && String(c.talla)===talla && c.precio===precio)); renderCarrito();}
 function pedirWhatsApp(){
 if(carrito.length===0){alert('Tu carrito está vacío'); return;}
 let nom=document.getElementById('nombreCliente').value.trim(); let whats=limpiarWhats(document.getElementById('whatsCliente').value); let dir=document.getElementById('direccionCliente').value||'';
@@ -402,14 +475,15 @@ if(!comprobanteTemp){alert('⚠️ Sube tu comprobante de pago primero'); return
 if(!SESION){
 if(!confirm('No tienes cuenta. Tu pedido sí se manda, pero no te va a salir en Mis Pedidos. ¿Dale Aceptar para mandar tu pedido?')) return;
 } else if(SESION.whats!==whats){alert('Tu WhatsApp no coincide con tu cuenta ('+SESION.whats+'). Cámbialo para que te salga en Mis Pedidos.'); return;}
-let grupo={}; carrito.forEach(c=>{let k=c.nombre+'|'+c.talla; if(!grupo[k]) grupo[k]={nombre:c.nombre,talla:c.talla,precio:c.precio,cant:0}; grupo[k].cant++;});
-let total=carrito.reduce((s,c)=>s+c.precio,0); let totalFinal=total+(tipoEntrega==='envio'?costoEnvio:0);
+let calc=renderCarrito(); let itemsFinal=calc.items; let total=calc.total;
+let grupo={}; itemsFinal.forEach(c=>{let k=c.nombre+'|'+c.talla+'|'+c.precio; if(!grupo[k]) grupo[k]={nombre:c.nombre,talla:c.talla,precio:c.precio,cant:0}; grupo[k].cant++;});
+let totalFinal=total+(tipoEntrega==='envio'?costoEnvio:0);
 let pago=CONFIG.pagos[pagoSel]||CONFIG.pagos[0];
-let nuevoPedido={cliente:nom,whats:whats,items:carrito.slice(),total:totalFinal,fecha:new Date().toLocaleString(),estado:'PENDIENTE',pago:pago.banco+' - '+pago.cuenta+' - '+pago.titular,comprobante:comprobanteTemp,envio:tipoEntrega==='envio'?paqueteriaSel+' $'+costoEnvio+' - CP '+(datosCP?datosCP.cp:'')+' '+(datosCP?datosCP.ciudad+', '+datosCP.estado:'')+' - Dir: '+dir:'Recoger en '+CONFIG.ciudad+' CP '+(CONFIG.cpOrigen||'')};
+let nuevoPedido={cliente:nom,whats:whats,items:itemsFinal.slice(),total:totalFinal,fecha:new Date().toLocaleString(),estado:'PENDIENTE',pago:pago.banco+' - '+pago.cuenta+' - '+pago.titular,comprobante:comprobanteTemp,envio:tipoEntrega==='envio'?paqueteriaSel+' $'+costoEnvio+' - CP '+(datosCP?datosCP.cp:'')+' '+(datosCP?datosCP.ciudad+', '+datosCP.estado:'')+' - Dir: '+dir:'Recoger en '+CONFIG.ciudad+' CP '+(CONFIG.cpOrigen||'')};
 DB.pedidos.push(nuevoPedido);
 try{guardar();}catch(e){DB.pedidos.pop(); alert('Comprobante muy pesado'); return;}
 let texto='Hola '+CONFIG.nombre+' 👡%0A%0A🆕 PEDIDO NUEVO - PENDIENTE%0A%0ANombre: '+nom+'%0AWhatsApp: '+whats+'%0A%0A';
-for(let k in grupo){let c=grupo[k]; texto+='- '+c.cant+'x '+c.nombre+' - Talla '+c.talla+' - $'+(c.precio*c.cant)+'%0A';}
+for(let k in grupo){let c=grupo[k]; texto+='- '+c.cant+'x '+c.nombre+' - Talla '+c.talla+' - $'+c.precio+' c/u = $'+(c.precio*c.cant)+'%0A';}
 texto+='%0AProductos: $'+total+'%0APago: '+pago.banco+' - '+pago.cuenta;
 if(tipoEntrega==='envio'){texto+='%0AEnvío '+paqueteriaSel+': $'+costoEnvio+'%0ACP: '+(datosCP?datosCP.cp:'')+' - Dir: '+dir;} else {texto+='%0AEntrega: Recoger en '+CONFIG.ciudad+' CP '+(CONFIG.cpOrigen||'');}
 texto+='%0A%0ATOTAL: $'+totalFinal+' MXN%0A%0A🧾 YA SUBÍ MI COMPROBANTE, REVÍSALO EN ADMIN';
@@ -422,7 +496,7 @@ if(SESION) ir('misPedidos');
 function autorizarPedido(i){
 if(!confirm('¿Autorizar? Al cliente le va a salir PREPARANDO PEDIDO.')) return;
 let p=DB.pedidos[i]; p.estado='PREPARANDO';
-p.items.forEach(c=>{let prod=DB.productos.find(x=>x.nombre===c.nombre); if(prod) prod.stock[c.talla]=Math.max(0,(prod.stock[c.talla]||0)-1);});
+p.items.forEach(c=>{let prod=DB.productos.find(x=>x.nombre===c.nombre); if(prod && prod.stock.hasOwnProperty(c.talla)) prod.stock[c.talla]=Math.max(0,(prod.stock[c.talla]||0)-1);});
 guardar(); renderAdmin(); renderTienda(); alert('✅ Ahora está en PREPARANDO');
 }
 function marcarEnviando(i){
@@ -447,13 +521,13 @@ let p=DB.pedidos[i]; let tel=p.whats.replace(/\D/g,''); if(tel.length===10) tel=
 window.open('https://wa.me/'+tel+'?text='+encodeURIComponent(msg),'_blank');
 }
 function renderAdminProductos(){
-let h=''; DB.productos.forEach((p,i)=>{let imgs=p.imgs||[p.img]; let minis=''; imgs.forEach(f=>{minis+='<img src="'+f+'" style="width:60px;height:60px;object-fit:cover;border-radius:8px">';}); h+='<div style="background:#1a0f08;padding:14px;border-radius:12px;margin:8px 0"><b>'+p.nombre+'</b> - $'+p.precio+'<br><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">'+minis+'</div>Stock: '+[23,24,25,26,27,28].map(t=>t+': '+(p.stock[t]||0)).join(' | ')+'<br><button class="btn-rojo" style="margin-top:8px" onclick="borrarProducto('+i+')">🗑️ Eliminar</button></div>';});
+let h=''; DB.productos.forEach((p,i)=>{let imgs=p.imgs||[p.img]; let minis=''; imgs.forEach(f=>{minis+='<img src="'+f+'" style="width:60px;height:60px;object-fit:cover;border-radius:8px">';}); let stockTxt=tallasVisibles(p).map(t=>t+': '+(p.stock[t]||0)).join(' | ') || 'Sin tallas'; h+='<div style="background:#1a0f08;padding:14px;border-radius:12px;margin:8px 0"><b>'+p.nombre+'</b> - Menudeo $'+p.precio+(p.precioMayoreo?' <span style="background:#FFD700;color:#000;padding:2px 8px;border-radius:10px;font-size:11px">MAYOREO $'+p.precioMayoreo+' (6+ total)</span>':'')+'<br><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">'+minis+'</div>Stock (solo las que elegiste): '+stockTxt+'<br><button class="btn-rojo" style="margin-top:8px" onclick="borrarProducto('+i+')">🗑️ Eliminar</button></div>';});
 document.getElementById('adminProductos').innerHTML=h||'<p>Sin productos</p>';
 document.getElementById('contadorProductos').innerText=DB.productos.length;
 }
 function renderAdmin(){
-let checks=''; [23,24,25,26,27,28].forEach(t=>{checks+='<span class="check-talla '+(activasAdmin[t]?'activa':'')+'" onclick="toggleTallaAdmin('+t+')">'+(activasAdmin[t]?'✅':'')+' Talla '+t+'</span>';}); document.getElementById('checkTallas').innerHTML=checks;
-let cant=''; [23,24,25,26,27,28].forEach(t=>{if(activasAdmin[t]) cant+='<label>Talla '+t+'</label><input type="number" id="cant-'+t+'" value="'+(tallasAdmin[t]||1)+'">';}); document.getElementById('cantTallas').innerHTML=cant||'<p>Pícale a las tallas</p>';
+let checks=''; TALLAS_TODAS.forEach(t=>{checks+='<span class="check-talla '+(activasAdmin[t]?'activa':'')+'" onclick="toggleTallaAdmin('+t+')">'+(activasAdmin[t]?'✅':'')+' Talla '+t+'</span>';}); document.getElementById('checkTallas').innerHTML=checks;
+let cant=''; TALLAS_TODAS.forEach(t=>{if(activasAdmin[t]) cant+='<label>Talla '+t+'</label><input type="number" id="cant-'+t+'" value="'+(tallasAdmin[t]||1)+'">';}); document.getElementById('cantTallas').innerHTML=cant||'<p>Pícale a las tallas que sí tienes</p>';
 renderAdminProductos();
 let ch=''; document.getElementById('contadorClientes').innerText=CLIENTES.length;
 if(!CLIENTES.length) ch='<p>Sin cuentas todavía</p>';
@@ -464,7 +538,7 @@ DB.pedidos.slice().reverse().forEach((p,idxRev)=>{
 let i=DB.pedidos.length-1-idxRev;
 let e=textoEstadoPedido(p.estado);
 let cls=p.estado==='PREPARANDO'?'preparando':p.estado==='ENVIANDO'?'enviando':p.estado==='ENTREGADO'?'entregado':p.estado==='RECHAZADO'?'rechazado':'';
-v+='<div class="pedido-card '+cls+'"><b>'+p.cliente+'</b> - '+p.fecha+'<br>WhatsApp: '+p.whats+'<br>Total: <b>$'+p.total+' MXN</b><br>Estado: <b>'+e.icono+' '+p.estado+'</b> - '+e.texto+'<br>Pago: '+p.pago+'<br>Envío: '+(p.envio||'')+'<br>Items: '+p.items.map(it=>it.nombre+' Talla '+it.talla).join(', ')+'<br>';
+v+='<div class="pedido-card '+cls+'"><b>'+p.cliente+'</b> - '+p.fecha+'<br>WhatsApp: '+p.whats+'<br>Total: <b>$'+p.total+' MXN</b><br>Estado: <b>'+e.icono+' '+p.estado+'</b> - '+e.texto+'<br>Pago: '+p.pago+'<br>Envío: '+(p.envio||'')+'<br>Items: '+p.items.map(it=>it.nombre+' Talla '+it.talla+' $'+it.precio).join(', ')+'<br>';
 if(p.comprobante) v+='<img src="'+p.comprobante+'" style="width:100%;max-height:260px;object-fit:contain;background:#000;border-radius:10px;margin:8px 0" onclick="window.open(this.src)"><br>';
 if(p.estado==='PENDIENTE'){
 v+='<button class="btn-verde" onclick="autorizarPedido('+i+')">✅ AUTORIZAR → PREPARANDO</button> ';
@@ -518,16 +592,17 @@ let img=document.getElementById('previewComprobante'); img.src=comprobanteTemp; 
 document.getElementById('infoComprobante').innerText='✅ Comprobante listo';
 }
 function agregarProducto(){
-let n=document.getElementById('pNombre').value.trim(); let pr=parseFloat(document.getElementById('pPrecio').value||0);
+let n=document.getElementById('pNombre').value.trim(); let pr=parseFloat(document.getElementById('pPrecio').value||0); let prMay=parseFloat(document.getElementById('pPrecioMayoreo').value||0);
 if(!n||!pr){alert('Pon nombre y precio'); return;}
 if(fotoTempArr.length===0 && !document.getElementById('pImg').value){alert('Sube al menos 1 foto'); return;}
-let stock={}; [23,24,25,26,27,28].forEach(t=>{if(activasAdmin[t]){let el=document.getElementById('cant-'+t); stock[t]=parseInt(el?el.value||1:1);} else stock[t]=0;});
+let stock={}; TALLAS_TODAS.forEach(t=>{if(activasAdmin[t]){let el=document.getElementById('cant-'+t); stock[t]=parseInt(el?el.value||1:1);}});
+if(Object.keys(stock).length===0){alert('Pícale al menos a 1 talla (12 al 29)'); return;}
 let imgs=[...fotoTempArr]; let link=document.getElementById('pImg').value.trim(); if(link) imgs.push(link);
 if(imgs.length===0) imgs=['https://images.unsplash.com/photo-1543163521-1bf539c55dd2?w=600'];
-let nuevo={nombre:n,precio:pr,desc:document.getElementById('pDesc').value,img:imgs[0],imgs:imgs,stock:stock};
+let nuevo={nombre:n,precio:pr,precioMayoreo:prMay||null,desc:document.getElementById('pDesc').value,img:imgs[0],imgs:imgs,stock:stock};
 DB.productos.push(nuevo);
 try{guardar();}catch(e){DB.productos.pop(); return;}
-document.getElementById('pNombre').value=''; document.getElementById('pPrecio').value=''; document.getElementById('pDesc').value=''; document.getElementById('pImg').value=''; document.getElementById('pFotoFile').value=''; document.getElementById('infoFotos').innerText='';
+document.getElementById('pNombre').value=''; document.getElementById('pPrecio').value=''; document.getElementById('pPrecioMayoreo').value=''; document.getElementById('pDesc').value=''; document.getElementById('pImg').value=''; document.getElementById('pFotoFile').value=''; document.getElementById('infoFotos').innerText='';
 fotoTempArr=[]; renderPreviewAdmin(); activasAdmin={}; tallasAdmin={};
 let msg=document.getElementById('msgGuardado'); msg.style.display='block'; msg.innerText='✅ Guardado "'+n+'" - Ya le salió a todos en vivo';
 renderAdminProductos(); renderAdmin(); renderTienda();
