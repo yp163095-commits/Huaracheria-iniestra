@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Huaraches Shop</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <style>
 *{box-sizing:border-box;font-family:'Segoe UI',Arial}body{margin:0;background:#1a0f08;color:#fff}
 header{background:linear-gradient(90deg,#8B4513,#D2691E);padding:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
@@ -47,7 +49,6 @@ input,select,textarea{width:100%;padding:11px;margin:6px 0;border-radius:12px;bo
 .pedido-card{background:#1a0f08;border:2px solid #FFD700;border-radius:14px;padding:13px;margin:10px 0;line-height:1.45}
 .pedido-card.preparando{border-color:#FF9800}.pedido-card.enviando{border-color:#2196F3}.pedido-card.entregado{border-color:#25D366}.pedido-card.rechazado{border-color:#e74c3c}
 .detalle-pago{word-wrap:break-word;overflow-wrap:anywhere;line-height:1.45;font-size:15px}
-.detalle-pago b{overflow-wrap:anywhere;word-break:break-all}
 .clabe{font-size:17px;letter-spacing:.3px;word-break:break-all;overflow-wrap:anywhere}
 .btn-pedido{width:100%;max-width:360px;display:block;margin:0 auto;padding:12px 14px;font-size:15px;line-height:1.3}
 .file-row{display:flex;align-items:center;gap:8px;background:#fff;border:2px solid #ddd;border-radius:12px;padding:8px;overflow:hidden}
@@ -58,8 +59,8 @@ input,select,textarea{width:100%;padding:11px;margin:6px 0;border-radius:12px;bo
 <body>
 <header><div><h1 id="nombreTiendaHeader" style="font-size:20px;margin:0">👡 HUARACHES SHOP</h1><small id="subTiendaHeader">Iguala, Guerrero 🔥</small></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn-amarillo" style="padding:9px 12px;font-size:13px" onclick="ir('cuenta')" id="btnCuenta">👤 Mi Cuenta</button><div style="background:#25D366;padding:8px 12px;border-radius:20px;font-weight:900;font-size:14px" onclick="ir('carrito')">🛒 <span id="miniCarrito">0</span></div></div></header>
 <div class="container">
+<div style="text-align:center;font-size:12px" id="estadoNube">☁️ Conectando con Firebase...</div>
 <div id="view-tienda" class="card"><h2 style="font-size:19px">🏪 Huaraches Disponibles</h2><div id="saludoCliente" style="background:#e8f5e9;color:#111;padding:10px;border-radius:10px;display:none;margin-bottom:10px"></div><input id="buscador" placeholder="🔍 Buscar..." oninput="renderTienda()"><div id="listaProductos" class="grid"></div><button class="btn-gris" onclick="ir('misPedidos')" style="margin-top:12px">📦 Ver Mis Pedidos y Status</button></div>
-
 <div id="view-cuenta" class="card hidden">
 <h2>👤 Mi Cuenta</h2>
 <button class="btn-gris" onclick="ir('tienda')">← Volver a Tienda</button>
@@ -79,21 +80,19 @@ input,select,textarea{width:100%;padding:11px;margin:6px 0;border-radius:12px;bo
 <button class="btn-rojo" style="width:100%;margin-top:8px" onclick="salirCuenta()">🚪 Cerrar Sesión</button>
 </div>
 </div>
-
 <div id="view-misPedidos" class="card hidden">
 <h2>📦 Mis Compras</h2>
 <button class="btn-gris" onclick="ir('tienda')">← Volver a Tienda</button>
 <button class="btn-amarillo" onclick="ir('cuenta')">👤 Mi Cuenta</button>
 <div id="listaMisPedidos" style="margin-top:12px"></div>
 </div>
-
 <div id="view-carrito" class="card hidden">
 <h2>🛒 Tu Carrito</h2>
 <button class="btn-gris" onclick="ir('tienda')">← Seguir comprando</button>
 <div id="carrito" style="margin-top:12px"></div>
 <h3 id="totalCarrito">Total: $0 MXN</h3>
 <div class="envio-box">
-<h3>📦 Cotizar Envío - Precio EXACTO</h3>
+<h3>📦 Cotizar Envío</h3>
 <select id="tipoEntrega" onchange="cambiarEntrega()"><option value="local">🏠 Recoger en Iguala - GRATIS</option><option value="envio">📦 Envío a toda la República</option></select>
 <div id="boxEnvio" class="hidden">
 <label><b>1. Pon tu Código Postal:</b></label>
@@ -123,7 +122,6 @@ input,select,textarea{width:100%;padding:11px;margin:6px 0;border-radius:12px;bo
 <button class="btn-verde btn-pedido" onclick="pedirWhatsApp()">📲 Enviar Pedido por WhatsApp</button>
 <p style="font-size:12px;text-align:center;line-height:1.4">Tu pedido queda en PENDIENTE hasta que el admin lo autorice.<br>Lo puedes ver en <b>Mis Pedidos</b>.</p>
 </div>
-
 <div id="view-admin" class="card hidden">
 <h2>🔐 Admin - Solo Tú</h2>
 <button class="btn-gris" onclick="ir('tienda')">← Volver a Tienda</button>
@@ -139,7 +137,6 @@ input,select,textarea{width:100%;padding:11px;margin:6px 0;border-radius:12px;bo
 </div>
 <div style="background:#fff;color:#111;border-radius:14px;padding:14px;margin:14px 0">
 <h3 style="margin:0">💳 Mis Métodos de Pago</h3>
-<p style="font-size:13px">Esto es lo que va a ver el cliente para pagarte.</p>
 <input id="pagoBanco" placeholder="Banco: Ej: BBVA, Banamex, Banco Azteca, OXXO" style="background:#fff;color:#000;border:2px solid #ddd">
 <input id="pagoCuenta" placeholder="CLABE o No. Cuenta / Tarjeta" style="background:#fff;color:#000;border:2px solid #ddd">
 <input id="pagoTitular" placeholder="A nombre de: Ej: Ramiro Iniestra" style="background:#fff;color:#000;border:2px solid #ddd">
@@ -173,7 +170,6 @@ input,select,textarea{width:100%;padding:11px;margin:6px 0;border-radius:12px;bo
 </div>
 </div>
 <button class="btn-flotante" onclick="ir('carrito')">🛒 Ver Carrito (<span id="miniCarrito2">0</span>)</button>
-
 <div id="modalGaleria" class="galeria-modal hidden">
 <button class="btn-rojo" style="position:absolute;top:14px;right:14px" onclick="cerrarGaleria()">✖ Cerrar</button>
 <h3 id="galeriaTitulo" style="color:#fff;text-align:center"></h3>
@@ -186,33 +182,85 @@ input,select,textarea{width:100%;padding:11px;margin:6px 0;border-radius:12px;bo
 <div id="galeriaMini" class="mini-fotos" style="margin-top:12px"></div>
 <p style="color:#aaa;font-size:13px">Pícale a una miniatura o usa las flechas</p>
 </div>
-
 <script>
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDkW27cYwqP_camYm_mNQ3bSOrSCIiDUrM",
+  authDomain: "huaracheria-iniestra.firebaseapp.com",
+  databaseURL: "https://huaracheria-iniestra-default-rtdb.firebaseio.com",
+  projectId: "huaracheria-iniestra",
+  storageBucket: "huaracheria-iniestra.firebasestorage.app",
+  messagingSenderId: "511786114871",
+  appId: "1:511786114871:web:9031f7c84678b64e6a44b2"
+};
 const ENVIA_API_KEY = "c155d0d4bbe340ba47e961c8f26c1174ac6ee9b0800a88e28377e716707ab6f9";
 let CLAVE_ADMIN = localStorage.getItem('claveAdminHuaraches') || "1234";
-let CONFIG = JSON.parse(localStorage.getItem('configHuaraches') || '{"nombre":"HUARACHES SHOP","ciudad":"Iguala, Guerrero","telefono":"5217330000000","cpOrigen":"40000"}');
-if(!CONFIG.pagos) CONFIG.pagos=[];
-let DB = JSON.parse(localStorage.getItem('huarachesDB_FINAL5') || '{"productos":[],"pedidos":[]}');
-if(DB.productos.length===0){DB.productos=[{nombre:"Huarache Cruzado Café",precio:350,desc:"Piel 100%",img:"https://images.unsplash.com/photo-1560343090-f0409e92791a?w=600",imgs:["https://images.unsplash.com/photo-1560343090-f0409e92791a?w=800","https://images.unsplash.com/photo-1543163521-1bf539c55dd2?w=800"],stock:{23:5,24:5,25:0,26:4,27:2,28:0}},{nombre:"Huarache Trenza Negro",precio:380,desc:"Trenzado a mano",img:"https://images.unsplash.com/photo-1543163521-1bf539c55dd2?w=600",imgs:["https://images.unsplash.com/photo-1543163521-1bf539c55dd2?w=800"],stock:{23:0,24:4,25:5,26:0,27:3,28:2}}]; guardar();}
-DB.productos.forEach(p=>{if(!p.imgs){p.imgs=[p.img];}});
-DB.pedidos.forEach(p=>{if(!p.estado) p.estado='PENDIENTE'; if(p.estado==='AUTORIZADO') p.estado='PREPARANDO';});
-let CLIENTES = JSON.parse(localStorage.getItem('huarachesClientes') || '[]');
+let CONFIG = {nombre:"HUARACHES SHOP",ciudad:"Iguala, Guerrero",telefono:"5217330000000",cpOrigen:"40000",pagos:[]};
+let DB = {productos:[],pedidos:[]};
+let CLIENTES = [];
 let SESION = JSON.parse(localStorage.getItem('huarachesSesion') || 'null');
-let carrito=[], tallaSel={}, cantSel={}, fotoTempArr=[];
-let tallasAdmin={}, activasAdmin={}, adminAbierto=false;
-let costoEnvio=0, paqueteriaSel="Estafeta", tipoEntrega="local", datosCP=null;
-let galeriaActual=[], galeriaIndex=0, fotoPrincipal={};
-let pagoSel=0, comprobanteTemp="";
-function guardar(){try{localStorage.setItem('huarachesDB_FINAL5',JSON.stringify(DB));}catch(e){alert('⚠️ Todavía muy pesado. Borra un producto viejo o usa solo 2 fotos por huarache.'); throw e;}}
-function guardarClientes(){localStorage.setItem('huarachesClientes',JSON.stringify(CLIENTES));}
-function guardarSesion(){localStorage.setItem('huarachesSesion',JSON.stringify(SESION));}
-function guardarConfigCompleto(){localStorage.setItem('configHuaraches',JSON.stringify(CONFIG));}
-function guardarConfig(){CONFIG.nombre=document.getElementById('cfgNombre').value||CONFIG.nombre; CONFIG.ciudad=document.getElementById('cfgCiudad').value||CONFIG.ciudad; CONFIG.telefono=document.getElementById('cfgTelefono').value||CONFIG.telefono; CONFIG.cpOrigen=document.getElementById('cfgCPOrigen').value||CONFIG.cpOrigen; guardarConfigCompleto(); aplicarConfig(); alert('✅ Guardado');}
-function aplicarConfig(){document.getElementById('nombreTiendaHeader').innerText='👡 '+CONFIG.nombre.toUpperCase(); document.getElementById('subTiendaHeader').innerText=CONFIG.ciudad+' 🔥'; document.getElementById('cfgNombre').value=CONFIG.nombre; document.getElementById('cfgCiudad').value=CONFIG.ciudad; document.getElementById('cfgTelefono').value=CONFIG.telefono; document.getElementById('cfgCPOrigen').value=CONFIG.cpOrigen; document.getElementById('configActual').innerText='Actual: '+CONFIG.nombre+' | WhatsApp: '+CONFIG.telefono+' | CP: '+CONFIG.cpOrigen; renderPagosAdmin(); renderPagosCliente(); actualizarUICliente();}
+let firebaseActivo = false;
+let dbRef = null;
+let guardandoNube = false;
+let ultimoGuardado = "";
+function initFirebase(){
+  if(!FIREBASE_CONFIG.apiKey || FIREBASE_CONFIG.apiKey==="PEGAR_AQUI"){
+    document.getElementById('estadoNube').innerText = "⚠️ Falta pegar tu config de Firebase - usando modo local";
+    cargarLocal(); return;
+  }
+  try{
+    firebase.initializeApp(FIREBASE_CONFIG);
+    dbRef = firebase.database().ref('huaracheria-iniestra');
+    firebaseActivo = true;
+    dbRef.on('value', (snap)=>{
+      let data = snap.val();
+      if(!data) { subirTodoANube(); return; }
+      let str = JSON.stringify(data);
+      if(str === ultimoGuardado) return;
+      if(data.config) CONFIG = data.config;
+      if(!CONFIG.pagos) CONFIG.pagos = [];
+      if(data.productos) DB.productos = data.productos; else DB.productos = [];
+      if(data.pedidos) DB.pedidos = data.pedidos; else DB.pedidos = [];
+      if(data.clientes) CLIENTES = data.clientes; else CLIENTES = [];
+      if(data.claveAdmin) CLAVE_ADMIN = data.claveAdmin;
+      DB.productos.forEach(p=>{if(!p.imgs) p.imgs=[p.img];});
+      DB.pedidos.forEach(p=>{if(!p.estado) p.estado='PENDIENTE'; if(p.estado==='AUTORIZADO') p.estado='PREPARANDO';});
+      document.getElementById('estadoNube').innerText = "☁️ Conectado en vivo - Todo se sincroniza";
+      renderTienda(); renderCarrito(); renderPagosCliente(); aplicarConfig(); renderCuenta();
+      if(adminAbierto) renderAdmin();
+      if(document.getElementById('view-misPedidos') && !document.getElementById('view-misPedidos').classList.contains('hidden')) renderMisPedidos();
+    });
+    document.getElementById('estadoNube').innerText = "☁️ Conectando con Firebase...";
+  }catch(e){ document.getElementById('estadoNube').innerText = "⚠️ Error Firebase, usando modo local"; cargarLocal(); }
+}
+function cargarLocal(){
+  let c = JSON.parse(localStorage.getItem('configHuaraches') || 'null'); if(c) CONFIG = c; if(!CONFIG.pagos) CONFIG.pagos=[];
+  let d = JSON.parse(localStorage.getItem('huarachesDB_FINAL5') || 'null'); if(d) DB = d;
+  if(DB.productos.length===0){DB.productos=[{nombre:"Huarache Cruzado Café",precio:350,desc:"Piel 100%",img:"https://images.unsplash.com/photo-1560343090-f0409e92791a?w=600",imgs:["https://images.unsplash.com/photo-1560343090-f0409e92791a?w=800"],stock:{23:5,24:5,25:0,26:4,27:2,28:0}}];}
+  CLIENTES = JSON.parse(localStorage.getItem('huarachesClientes') || '[]');
+  aplicarConfig(); renderTienda(); renderCarrito();
+}
+function subirTodoANube(){
+  if(!firebaseActivo) return;
+  let data = {config:CONFIG, productos:DB.productos, pedidos:DB.pedidos, clientes:CLIENTES, claveAdmin:CLAVE_ADMIN};
+  ultimoGuardado = JSON.stringify(data);
+  dbRef.set(data);
+}
+function guardar(){
+  if(firebaseActivo){ subirTodoANube(); }
+  else{
+    try{ localStorage.setItem('huarachesDB_FINAL5',JSON.stringify(DB)); localStorage.setItem('configHuaraches',JSON.stringify(CONFIG)); localStorage.setItem('huarachesClientes',JSON.stringify(CLIENTES)); }
+    catch(e){ alert('⚠️ Fotos muy pesadas'); throw e; }
+  }
+}
+function guardarClientes(){ guardar(); }
+function guardarSesion(){ localStorage.setItem('huarachesSesion',JSON.stringify(SESION)); }
+function guardarConfigCompleto(){ guardar(); }
+function guardarConfig(){CONFIG.nombre=document.getElementById('cfgNombre').value||CONFIG.nombre; CONFIG.ciudad=document.getElementById('cfgCiudad').value||CONFIG.ciudad; CONFIG.telefono=document.getElementById('cfgTelefono').value||CONFIG.telefono; CONFIG.cpOrigen=document.getElementById('cfgCPOrigen').value||CONFIG.cpOrigen; guardarConfigCompleto(); aplicarConfig(); alert('✅ Guardado y sincronizado en todos los celulares');}
+function aplicarConfig(){document.getElementById('nombreTiendaHeader').innerText='👡 '+CONFIG.nombre.toUpperCase(); document.getElementById('subTiendaHeader').innerText=CONFIG.ciudad+' 🔥'; let el=document.getElementById('cfgNombre'); if(el){el.value=CONFIG.nombre; document.getElementById('cfgCiudad').value=CONFIG.ciudad; document.getElementById('cfgTelefono').value=CONFIG.telefono; document.getElementById('cfgCPOrigen').value=CONFIG.cpOrigen; document.getElementById('configActual').innerText='Actual: '+CONFIG.nombre+' | WhatsApp: '+CONFIG.telefono+' | CP: '+CONFIG.cpOrigen;} renderPagosAdmin(); renderPagosCliente(); actualizarUICliente();}
 function ir(v){if(v==='admin' && !adminAbierto){entrarAdmin(); return;} ['tienda','carrito','admin','cuenta','misPedidos'].forEach(x=>{let el=document.getElementById('view-'+x); if(el) el.classList.add('hidden');}); document.getElementById('view-'+v).classList.remove('hidden'); if(v==='tienda') renderTienda(); if(v==='carrito'){renderCarrito(); renderPagosCliente(); actualizarUICliente();} if(v==='admin'){renderAdmin(); aplicarConfig();} if(v==='cuenta') renderCuenta(); if(v==='misPedidos') renderMisPedidos();}
 function salirAdmin(){adminAbierto=false; ir('tienda');}
 function entrarAdmin(){let clave=prompt('🔐 Contraseña de Admin:'); if(clave===null) return; if(clave===CLAVE_ADMIN){adminAbierto=true; ['tienda','carrito','cuenta','misPedidos'].forEach(x=>document.getElementById('view-'+x).classList.add('hidden')); document.getElementById('view-admin').classList.remove('hidden'); renderAdmin(); aplicarConfig();} else alert('❌ Contraseña incorrecta');}
-function cambiarClave(){let a=document.getElementById('claveActual').value; let n1=document.getElementById('claveNueva').value; let n2=document.getElementById('claveNueva2').value; if(a!==CLAVE_ADMIN){alert('❌ Actual mal'); return;} if(!n1||n1.length<4){alert('Mínimo 4'); return;} if(n1!==n2){alert('No coinciden'); return;} CLAVE_ADMIN=n1; localStorage.setItem('claveAdminHuaraches',n1); alert('✅ Cambiada!');}
+function cambiarClave(){let a=document.getElementById('claveActual').value; let n1=document.getElementById('claveNueva').value; let n2=document.getElementById('claveNueva2').value; if(a!==CLAVE_ADMIN){alert('❌ Actual mal'); return;} if(!n1||n1.length<4){alert('Mínimo 4'); return;} if(n1!==n2){alert('No coinciden'); return;} CLAVE_ADMIN=n1; localStorage.setItem('claveAdminHuaraches',n1); guardar(); alert('✅ Cambiada!');}
 function abrirGaleria(i, idx){let p=DB.productos[i]; galeriaActual=p.imgs||[p.img]; galeriaIndex=idx||0; document.getElementById('galeriaTitulo').innerText=p.nombre; document.getElementById('modalGaleria').classList.remove('hidden'); actualizarGaleria();}
 function actualizarGaleria(){document.getElementById('galeriaImg').src=galeriaActual[galeriaIndex]; document.getElementById('galeriaContador').innerText=(galeriaIndex+1)+' / '+galeriaActual.length; let h=''; galeriaActual.forEach((f,idx)=>{h+='<img src="'+f+'" style="width:70px!important;height:70px!important" onclick="galeriaIndex='+idx+';actualizarGaleria()">';}); document.getElementById('galeriaMini').innerHTML=h;}
 function cambiarFotoGaleria(d){galeriaIndex+=d; if(galeriaIndex<0) galeriaIndex=galeriaActual.length-1; if(galeriaIndex>=galeriaActual.length) galeriaIndex=0; actualizarGaleria();}
@@ -225,9 +273,13 @@ if(estado==='PREPARANDO') return {icono:'👨‍🍳',texto:'PREPARANDO PEDIDO -
 if(estado==='ENVIANDO') return {icono:'🚚',texto:'ENVIANDO PEDIDO - Ya va en camino tu pedido'};
 if(estado==='ENTREGADO') return {icono:'✅',texto:'ENTREGADO - Ya te llegó tu pedido, gracias 🙏'};
 if(estado==='RECHAZADO') return {icono:'🔴',texto:'RECHAZADO - No llegó tu pago, mándale WhatsApp al admin'};
-if(estado==='AUTORIZADO') return {icono:'👨‍🍳',texto:'PREPARANDO PEDIDO - Ya se autorizó tu pago'};
 return {icono:'🟡',texto:estado};
 }
+let carrito=[], tallaSel={}, cantSel={}, fotoTempArr=[];
+let tallasAdmin={}, activasAdmin={}, adminAbierto=false;
+let costoEnvio=0, paqueteriaSel="Estafeta", tipoEntrega="local", datosCP=null;
+let galeriaActual=[], galeriaIndex=0, fotoPrincipal={};
+let pagoSel=0, comprobanteTemp="";
 function crearCuenta(){
 let nom=document.getElementById('cliNombre').value.trim(); let whats=limpiarWhats(document.getElementById('cliWhats').value); let pass=document.getElementById('cliPass').value;
 if(!nom||whats.length<10||!pass){alert('Para crear cuenta llena nombre, número de 10 dígitos y contraseña'); return;}
@@ -250,7 +302,7 @@ function renderCuenta(){
 let login=document.getElementById('cuentaLogin'); let activa=document.getElementById('cuentaActiva');
 if(SESION){login.classList.add('hidden'); activa.classList.remove('hidden');
 let mis=DB.pedidos.filter(p=>limpiarWhats(p.whats)===SESION.whats);
-document.getElementById('datosCuenta').innerHTML='<b>👋 Hola, '+SESION.nombre+'</b><br>WhatsApp: '+SESION.whats+'<br>Pedidos que llevas: <b>'+mis.length+'</b><br><small>Tu cuenta está guardada en este celular.</small>';
+document.getElementById('datosCuenta').innerHTML='<b>👋 Hola, '+SESION.nombre+'</b><br>WhatsApp: '+SESION.whats+'<br>Pedidos que llevas: <b>'+mis.length+'</b>';
 } else {login.classList.remove('hidden'); activa.classList.add('hidden');}
 actualizarUICliente();
 }
@@ -264,14 +316,14 @@ let nc=document.getElementById('nombreCliente'); let wc=document.getElementById(
 } else {
 btn.innerText='👤 Mi Cuenta';
 if(saludo) saludo.style.display='none';
-if(aviso){aviso.style.display='block'; aviso.innerHTML='⚠️ Crea tu cuenta arriba en <b>Mi Cuenta</b> para que te salgan tus pedidos y su status. Si no tienes cuenta, igual puedes pedir, pero no te saldrá en Mis Pedidos.';}
+if(aviso){aviso.style.display='block'; aviso.innerHTML='⚠️ Crea tu cuenta arriba en <b>Mi Cuenta</b> para que te salgan tus pedidos y su status.';}
 }
 }
 function renderMisPedidos(){
 let cont=document.getElementById('listaMisPedidos');
 if(!SESION){cont.innerHTML='<p>Primero crea tu cuenta o entra en <b>Mi Cuenta</b>.</p><button class="btn-amarillo" onclick="ir(\'cuenta\')">👤 Ir a Mi Cuenta</button>'; return;}
 let mis=DB.pedidos.filter(p=>limpiarWhats(p.whats)===SESION.whats);
-if(!mis.length){cont.innerHTML='<p>Hola '+SESION.nombre+', todavía no tienes compras.<br>Ve a la tienda y haz tu primer pedido.</p><button class="btn-cafe" onclick="ir(\'tienda\')">🏪 Ir a Tienda</button>'; return;}
+if(!mis.length){cont.innerHTML='<p>Hola '+SESION.nombre+', todavía no tienes compras.</p><button class="btn-cafe" onclick="ir(\'tienda\')">🏪 Ir a Tienda</button>'; return;}
 let h='<p>Hola <b>'+SESION.nombre+'</b>, estos son tus pedidos:</p>';
 mis.slice().reverse().forEach(p=>{
 let e=textoEstadoPedido(p.estado);
@@ -291,12 +343,13 @@ renderPagosAdmin(); renderPagosCliente(); alert('✅ Método de pago guardado');
 }
 function borrarMetodoPago(i){if(!confirm('¿Borrar este método de pago?')) return; CONFIG.pagos.splice(i,1); guardarConfigCompleto(); renderPagosAdmin(); renderPagosCliente();}
 function renderPagosAdmin(){
-let h=''; if(!CONFIG.pagos.length) h='<p style="font-size:13px">Todavía no tienes método de pago. Agrega uno arriba.</p>';
-CONFIG.pagos.forEach((p,i)=>{h+='<div style="background:#f8f8f8;border:2px solid #ddd;border-radius:12px;padding:12px;margin:8px 0;word-wrap:break-word"><b>💳 '+p.banco+'</b><br>Cuenta/CLABE: <b class="clabe">'+p.cuenta+'</b><br>A nombre de: '+p.titular+'<br><small>'+(p.nota||'')+'</small><br><button class="btn-rojo" style="margin-top:8px" onclick="borrarMetodoPago('+i+')">Eliminar</button></div>';});
-document.getElementById('listaPagosAdmin').innerHTML=h;
+let el=document.getElementById('listaPagosAdmin'); if(!el) return;
+let h=''; if(!CONFIG.pagos.length) h='<p style="font-size:13px">Todavía no tienes método de pago.</p>';
+CONFIG.pagos.forEach((p,i)=>{h+='<div style="background:#f8f8f8;border:2px solid #ddd;border-radius:12px;padding:12px;margin:8px 0;word-wrap:break-word;color:#111"><b>💳 '+p.banco+'</b><br>Cuenta/CLABE: <b class="clabe">'+p.cuenta+'</b><br>A nombre de: '+p.titular+'<br><small>'+(p.nota||'')+'</small><br><button class="btn-rojo" style="margin-top:8px" onclick="borrarMetodoPago('+i+')">Eliminar</button></div>';});
+el.innerHTML=h;
 }
 function renderPagosCliente(){
-let h=''; if(!CONFIG.pagos.length){document.getElementById('listaPagosCliente').innerHTML='<p style="font-size:13px">El admin todavía no puso método de pago, pregúntale por WhatsApp.</p>'; document.getElementById('detallePagoCliente').style.display='none'; return;}
+let h=''; if(!CONFIG.pagos.length){document.getElementById('listaPagosCliente').innerHTML='<p style="font-size:13px">El admin todavía no puso método de pago.</p>'; document.getElementById('detallePagoCliente').style.display='none'; return;}
 CONFIG.pagos.forEach((p,i)=>{h+='<div class="pago-card '+(pagoSel==i?'sel':'')+'" onclick="elegirPago('+i+')"><b>💳 '+p.banco+'</b> - '+p.titular+'<br><small>Pícale para ver los datos para pagar</small></div>';});
 document.getElementById('listaPagosCliente').innerHTML=h;
 if(CONFIG.pagos[pagoSel]){
@@ -304,18 +357,6 @@ let p=CONFIG.pagos[pagoSel]; let d=document.getElementById('detallePagoCliente')
 }
 }
 function elegirPago(i){pagoSel=i; renderPagosCliente();}
-async function cotizarExactoAPI(){
-if(!ENVIA_API_KEY || ENVIA_API_KEY==="PEGAR_KEY_AQUI") return null;
-let pares=carrito.length||1; let pesoKg=pares*0.6; let cpDestino=datosCP?datosCP.cp:'';
-try{
-document.getElementById('estadoConexion').innerText='🔄 Conectando con Envia para precio EXACTO...';
-let urlProxy = 'https://corsproxy.io/?url=' + encodeURIComponent('https://api.envia.com/ship/rate');
-let res=await fetch(urlProxy,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+ENVIA_API_KEY},body:JSON.stringify({origin:{postalCode:CONFIG.cpOrigen,country_code:'MX'},destination:{postalCode:cpDestino,country_code:'MX'},package:{content:'huaraches',amount:1,type:'box',weight:pesoKg,weightUnit:'KG',length:30,height:15,width:25,lengthUnit:'CM'},shipment:{carrier:'all',type:1}})});
-let data=await res.json();
-if(data && data.data && data.data.length){document.getElementById('estadoConexion').innerText='✅ Precio EXACTO de Envia - '+data.data.length+' paqueterías'; return data.data.map(d=>({nombre:d.carrier||'Paquetería',precio:Math.round(d.totalPrice||d.total||0),dias:d.deliveryEstimate||'2-4 días',entra:true,exacto:true}));}
-return null;
-}catch(e){document.getElementById('estadoConexion').innerText='⚠️ No se pudo conectar, usando estimado.'; return null;}
-}
 async function buscarCP(cp){
 cp=cp.replace(/\D/g,'').slice(0,5); document.getElementById('cpCliente').value=cp;
 if(cp.length<5){document.getElementById('infoCP').innerHTML=''; document.getElementById('ciudadAuto').style.display='none'; return;}
@@ -325,19 +366,15 @@ catch(e){datosCP={cp:cp,ciudad:'Desconocida',estado:'Otro'}; document.getElement
 }
 async function mostrarPaqueteriasPorCP(){
 let pares=carrito.length||1; let peso=(pares*0.6).toFixed(1); let estado=datosCP?datosCP.estado:''; let zona=estado==='Guerrero'?'local':['Ciudad de México','Estado de México','Morelos','Puebla'].includes(estado)?'centro':['Oaxaca','Chiapas','Veracruz','Michoacán'].includes(estado)?'sur':'norte-lejos';
-let exactos=await cotizarExactoAPI(); let paqs=[];
-if(exactos && exactos.length){paqs=exactos;} else {
-paqs=[{nombre:'Estafeta',dias:'2 a 4 días',entra:true,precio:zona==='local'?95:zona==='centro'?135:zona==='sur'?175:195,nota:'Estimado - Entra a tu CP ✅'},{nombre:'FedEx',dias:'1 a 3 días',entra:zona!=='sur',precio:zona==='local'?145:zona==='centro'?175:zona==='sur'?210:235,nota:'Estimado'},{nombre:'DHL',dias:'1 a 2 días',entra:zona==='local'||zona==='centro'||zona==='norte-lejos',precio:zona==='local'?180:zona==='centro'?210:265,nota:'Estimado'},{nombre:'Correos de México',dias:'5 a 10 días',entra:true,precio:zona==='local'?55:75,nota:'Estimado - Entra a TODO México ✅'}];
+let paqs=[{nombre:'Estafeta',dias:'2 a 4 días',entra:true,precio:zona==='local'?95:zona==='centro'?135:zona==='sur'?175:195,nota:'Estimado'},{nombre:'FedEx',dias:'1 a 3 días',entra:zona!=='sur',precio:zona==='local'?145:zona==='centro'?175:zona==='sur'?210:235,nota:'Estimado'},{nombre:'DHL',dias:'1 a 2 días',entra:zona==='local'||zona==='centro',precio:zona==='local'?180:zona==='centro'?210:265,nota:'Estimado'},{nombre:'Correos de México',dias:'5 a 10 días',entra:true,precio:zona==='local'?55:75,nota:'Entra a TODO México ✅'}];
 if(pares>3) paqs.forEach(p=>p.precio+=(pares-3)*25);
-if(!ENVIA_API_KEY || ENVIA_API_KEY==="PEGAR_KEY_AQUI") document.getElementById('estadoConexion').innerText='💡 Para precio EXACTO, pega tu llave en la primera línea del código';
-}
-let h=''; paqs.forEach((p,i)=>{let entra=p.entra!==false; h+='<div class="paq-card '+(paqueteriaSel===p.nombre?'sel':'')+' '+(entra?'':'no-entra')+'" onclick="elegirPaqueteriaExacta(\''+p.nombre+'\','+p.precio+')"><b>'+(entra?'✅':'❌')+' '+p.nombre+' - $'+p.precio+' MXN '+(p.exacto?'⭐ EXACTO':'~ Estimado')+'</b><br>'+p.dias+' | Peso: '+peso+' kg ('+pares+' pares)<br><small>'+(p.nota||'')+'</small><br><span style="color:#25D366;font-weight:900">👉 Pícale para elegir esta</span></div>';});
+let h=''; paqs.forEach((p,i)=>{let entra=p.entra!==false; h+='<div class="paq-card '+(paqueteriaSel===p.nombre?'sel':'')+'" onclick="elegirPaqueteriaExacta(\''+p.nombre+'\','+p.precio+')"><b>'+(entra?'✅':'❌')+' '+p.nombre+' - $'+p.precio+' MXN</b><br>'+p.dias+' | Peso: '+peso+' kg ('+pares+' pares)<br><small>'+(p.nota||'')+'</small></div>';});
 document.getElementById('listaPaqueterias').innerHTML=h;
-let primera=paqs.find(p=>p.entra!==false); if(primera){paqueteriaSel=primera.nombre; costoEnvio=primera.precio; document.getElementById('resultadoEnvio').innerHTML='<div style="background:#e8f5e9;padding:12px;border-radius:10px"><b>✅ Elegido: '+primera.nombre+' - $'+primera.precio+' '+(primera.exacto?'⭐ PRECIO EXACTO':'~ Estimado')+'</b><br>Para: '+(datosCP?datosCP.ciudad+', '+datosCP.estado:'')+'</div>'; renderCarrito();}
+let primera=paqs.find(p=>p.entra!==false); if(primera){paqueteriaSel=primera.nombre; costoEnvio=primera.precio; document.getElementById('resultadoEnvio').innerHTML='<div style="background:#e8f5e9;padding:12px;border-radius:10px"><b>✅ Elegido: '+primera.nombre+' - $'+primera.precio+'</b><br>Para: '+(datosCP?datosCP.ciudad+', '+datosCP.estado:'')+'</div>'; renderCarrito();}
 }
 function elegirPaqueteriaExacta(nombre,precio){paqueteriaSel=nombre; costoEnvio=precio; mostrarPaqueteriasPorCP();}
 function cambiarEntrega(){tipoEntrega=document.getElementById('tipoEntrega').value; document.getElementById('boxEnvio').classList.toggle('hidden',tipoEntrega==='local'); if(tipoEntrega==='local'){costoEnvio=0; renderCarrito();}}
-function renderTienda(){let q=(document.getElementById('buscador').value||'').toLowerCase(); let h=''; DB.productos.forEach((p,i)=>{if(!p.nombre.toLowerCase().includes(q)) return; if(cantSel[i]===undefined) cantSel[i]=0; if(fotoPrincipal[i]===undefined) fotoPrincipal[i]=0; let imgs=p.imgs||[p.img]; let fotoActual=imgs[fotoPrincipal[i]]||imgs[0]; let tallas=''; [23,24,25,26,27,28].forEach(t=>{let cant=p.stock[t]||0; let agot=cant<=0; tallas+='<span class="talla '+(tallaSel[i]==t?'sel':'')+' '+(agot?'agot':'')+'" onclick="'+(agot?'':'elegirTalla('+i+','+t+')')+'">'+t+' '+(agot?' - AGOTADO':' - '+cant+' disp.')+'</span>';}); let minis=''; imgs.forEach((f,idx)=>{minis+='<img src="'+f+'" class="'+(fotoPrincipal[i]==idx?'sel':'')+'" onclick="event.stopPropagation();cambiarFotoPrincipal('+i+','+idx+')">';}); h+='<div class="prod"><img src="'+fotoActual+'" onclick="abrirGaleria('+i+','+(fotoPrincipal[i]||0)+')"><div style="text-align:center;font-size:12px;color:#666">👆 Pícale a la foto para ver todas ('+imgs.length+')</div><div class="mini-fotos">'+minis+'</div><div class="prod-body"><h3 style="margin:0;font-size:16px">'+p.nombre+'</h3><p style="font-size:14px;margin:6px 0">'+p.desc+'</p><div class="price">$'+p.precio+' MXN</div><p style="font-size:14px"><b>Elige tu talla:</b></p>'+tallas+'<div class="cant-box"><button class="cant-btn" onclick="cambiarCant('+i+',-1)" '+(cantSel[i]<=0?'disabled':'')+'>-</button><span class="cant-num">'+cantSel[i]+'</span><span>par(es)</span><button class="cant-btn" onclick="cambiarCant('+i+',1)">+</button></div><button class="btn-cafe" style="width:100%;padding:13px" onclick="agregarCarrito('+i+')">🛒 AGREGAR AL CARRITO</button></div></div>';}); document.getElementById('listaProductos').innerHTML=h||'<p>Sin huaraches</p>'; actualizarUICliente();}
+function renderTienda(){let q=(document.getElementById('buscador').value||'').toLowerCase(); let h=''; DB.productos.forEach((p,i)=>{if(!p.nombre.toLowerCase().includes(q)) return; if(cantSel[i]===undefined) cantSel[i]=0; if(fotoPrincipal[i]===undefined) fotoPrincipal[i]=0; let imgs=p.imgs||[p.img]; let fotoActual=imgs[fotoPrincipal[i]]||imgs[0]; let tallas=''; [23,24,25,26,27,28].forEach(t=>{let cant=p.stock[t]||0; let agot=cant<=0; tallas+='<span class="talla '+(tallaSel[i]==t?'sel':'')+' '+(agot?'agot':'')+'" onclick="'+(agot?'':'elegirTalla('+i+','+t+')')+'">'+t+' '+(agot?' - AGOTADO':' - '+cant+' disp.')+'</span>';}); let minis=''; imgs.forEach((f,idx)=>{minis+='<img src="'+f+'" class="'+(fotoPrincipal[i]==idx?'sel':'')+'" onclick="event.stopPropagation();cambiarFotoPrincipal('+i+','+idx+')">';}); h+='<div class="prod"><img src="'+fotoActual+'" onclick="abrirGaleria('+i+','+(fotoPrincipal[i]||0)+')"><div style="text-align:center;font-size:12px;color:#666">👆 Pícale a la foto para ver todas ('+imgs.length+')</div><div class="mini-fotos">'+minis+'</div><div class="prod-body"><h3 style="margin:0;font-size:16px">'+p.nombre+'</h3><p style="font-size:14px;margin:6px 0">'+p.desc+'</p><div class="price">$'+p.precio+' MXN</div><p style="font-size:14px"><b>Elige tu talla:</b></p>'+tallas+'<div class="cant-box"><button class="cant-btn" onclick="cambiarCant('+i+',-1)" '+(cantSel[i]<=0?'disabled':'')+'>-</button><span class="cant-num">'+cantSel[i]+'</span><span>par(es)</span><button class="cant-btn" onclick="cambiarCant('+i+',1)">+</button></div><button class="btn-cafe" style="width:100%;padding:13px" onclick="agregarCarrito('+i+')">🛒 AGREGAR AL CARRITO</button></div></div>';}); document.getElementById('listaProductos').innerHTML=h||'<p>Sin huaraches - El admin todavía no sube productos</p>'; actualizarUICliente();}
 function cambiarCant(i,d){cantSel[i]=Math.max(0,(cantSel[i]||0)+d); renderTienda();}
 function elegirTalla(i,t){tallaSel[i]=t; renderTienda();}
 function agregarCarrito(i){let t=tallaSel[i]; if(!t){alert('⚠️ Primero elige una talla'); return;} let cant=cantSel[i]||0; if(cant<=0){alert('⚠️ Pícale a +'); return;} let p=DB.productos[i]; if((p.stock[t]||0)<cant){alert('Solo quedan '+(p.stock[t]||0)); return;} for(let k=0;k<cant;k++) carrito.push({nombre:p.nombre,precio:p.precio,talla:t}); cantSel[i]=0; renderTienda(); renderCarrito(); alert('✅ Agregado');}
@@ -351,47 +388,46 @@ if(whats.length<10){alert('Pon tu WhatsApp de 10 dígitos'); return;}
 if(!CONFIG.pagos.length){alert('El admin todavía no puso método de pago'); return;}
 if(!comprobanteTemp){alert('⚠️ Sube tu comprobante de pago primero'); return;}
 if(!SESION){
-if(!confirm('No tienes cuenta. Tu pedido sí se manda, pero no te va a salir en Mis Pedidos. ¿Quieres crearte cuenta después con este WhatsApp? Dale Aceptar para mandar tu pedido.')) return;
+if(!confirm('No tienes cuenta. Tu pedido sí se manda, pero no te va a salir en Mis Pedidos. ¿Dale Aceptar para mandar tu pedido?')) return;
 } else if(SESION.whats!==whats){alert('Tu WhatsApp no coincide con tu cuenta ('+SESION.whats+'). Cámbialo para que te salga en Mis Pedidos.'); return;}
 let grupo={}; carrito.forEach(c=>{let k=c.nombre+'|'+c.talla; if(!grupo[k]) grupo[k]={nombre:c.nombre,talla:c.talla,precio:c.precio,cant:0}; grupo[k].cant++;});
 let total=carrito.reduce((s,c)=>s+c.precio,0); let totalFinal=total+(tipoEntrega==='envio'?costoEnvio:0);
 let pago=CONFIG.pagos[pagoSel]||CONFIG.pagos[0];
 let nuevoPedido={cliente:nom,whats:whats,items:carrito.slice(),total:totalFinal,fecha:new Date().toLocaleString(),estado:'PENDIENTE',pago:pago.banco+' - '+pago.cuenta+' - '+pago.titular,comprobante:comprobanteTemp,envio:tipoEntrega==='envio'?paqueteriaSel+' $'+costoEnvio+' - CP '+(datosCP?datosCP.cp:'')+' '+(datosCP?datosCP.ciudad+', '+datosCP.estado:'')+' - Dir: '+dir:'Recoger en '+CONFIG.ciudad};
 DB.pedidos.push(nuevoPedido);
-try{guardar();}catch(e){DB.pedidos.pop(); alert('Comprobante muy pesado, usa una foto más chica'); return;}
-let texto='Hola '+CONFIG.nombre+' 👡%0A%0A🆕 PEDIDO NUEVO - PENDIENTE DE AUTORIZAR%0A%0ANombre: '+nom+'%0AWhatsApp cliente: '+whats+'%0A%0A';
+try{guardar();}catch(e){DB.pedidos.pop(); alert('Comprobante muy pesado'); return;}
+let texto='Hola '+CONFIG.nombre+' 👡%0A%0A🆕 PEDIDO NUEVO - PENDIENTE%0A%0ANombre: '+nom+'%0AWhatsApp: '+whats+'%0A%0A';
 for(let k in grupo){let c=grupo[k]; texto+='- '+c.cant+'x '+c.nombre+' - Talla '+c.talla+' - $'+(c.precio*c.cant)+'%0A';}
-texto+='%0AProductos: $'+total;
-texto+='%0APago: '+pago.banco+' - '+pago.cuenta;
-if(tipoEntrega==='envio'){texto+='%0AEnvío '+paqueteriaSel+': $'+costoEnvio+'%0ACP: '+(datosCP?datosCP.cp:'')+' - '+(datosCP?datosCP.ciudad+', '+datosCP.estado:'')+'%0ADirección: '+dir;} else {texto+='%0AEntrega: Recoger en '+CONFIG.ciudad;}
-texto+='%0A%0ATOTAL PAGADO: $'+totalFinal+' MXN%0A%0A🧾 YA SUBÍ MI COMPROBANTE EN LA TIENDA, REVÍSALO EN ADMIN Y AUTORÍZAME PORFA';
+texto+='%0AProductos: $'+total+'%0APago: '+pago.banco+' - '+pago.cuenta;
+if(tipoEntrega==='envio'){texto+='%0AEnvío '+paqueteriaSel+': $'+costoEnvio+'%0ACP: '+(datosCP?datosCP.cp:'')+' - Dir: '+dir;} else {texto+='%0AEntrega: Recoger en '+CONFIG.ciudad;}
+texto+='%0A%0ATOTAL: $'+totalFinal+' MXN%0A%0A🧾 YA SUBÍ MI COMPROBANTE, REVÍSALO EN ADMIN';
 carrito=[]; costoEnvio=0; comprobanteTemp=''; document.getElementById('comprobanteFile').value=''; document.getElementById('previewComprobante').style.display='none'; document.getElementById('nombreArchivoComp').innerText='Sin archivo';
 renderTienda(); renderCarrito(); renderAdmin();
 window.open('https://wa.me/'+CONFIG.telefono+'?text='+texto,'_blank');
-alert('✅ Pedido enviado. Velo en Mis Pedidos, queda en PENDIENTE hasta que el admin lo autorice.');
+alert('✅ Pedido enviado. Velo en Mis Pedidos, queda en PENDIENTE.');
 if(SESION) ir('misPedidos');
 }
 function autorizarPedido(i){
-if(!confirm('¿Autorizar este pedido? Ya viste el comprobante y sí llegó el pago. Al cliente le va a salir PREPARANDO PEDIDO.')) return;
+if(!confirm('¿Autorizar? Al cliente le va a salir PREPARANDO PEDIDO.')) return;
 let p=DB.pedidos[i]; p.estado='PREPARANDO';
 p.items.forEach(c=>{let prod=DB.productos.find(x=>x.nombre===c.nombre); if(prod) prod.stock[c.talla]=Math.max(0,(prod.stock[c.talla]||0)-1);});
-guardar(); renderAdmin(); renderTienda(); alert('✅ Pedido autorizado, ahora está en PREPARANDO PEDIDO');
+guardar(); renderAdmin(); renderTienda(); alert('✅ Ahora está en PREPARANDO');
 }
 function marcarEnviando(i){
 if(!confirm('¿Ya lo enviaste? Al cliente le va a salir ENVIANDO PEDIDO.')) return;
-DB.pedidos[i].estado='ENVIANDO'; guardar(); renderAdmin(); alert('🚚 Ahora está en ENVIANDO PEDIDO');
+DB.pedidos[i].estado='ENVIANDO'; guardar(); renderAdmin(); alert('🚚 Ahora está en ENVIANDO');
 }
 function marcarEntregado(i){
 if(!confirm('¿Ya le llegó al cliente?')) return;
-DB.pedidos[i].estado='ENTREGADO'; guardar(); renderAdmin(); alert('✅ Pedido entregado');
+DB.pedidos[i].estado='ENTREGADO'; guardar(); renderAdmin(); alert('✅ Entregado');
 }
 function rechazarPedido(i){
-if(!confirm('¿Rechazar este pedido? No llegó el pago.')) return;
-DB.pedidos[i].estado='RECHAZADO'; guardar(); renderAdmin(); alert('❌ Pedido rechazado');
+if(!confirm('¿Rechazar? No llegó el pago.')) return;
+DB.pedidos[i].estado='RECHAZADO'; guardar(); renderAdmin(); alert('❌ Rechazado');
 }
 function solicitarComprobante(i){
 let p=DB.pedidos[i]; let tel=p.whats.replace(/\D/g,''); if(tel.length===10) tel='52'+tel;
-let texto='Hola '+p.cliente+' 👡 Soy de '+CONFIG.nombre+'. Vi tu pedido de $'+p.total+' MXN y todavía está PENDIENTE.%0A%0APorfa súbeme tu comprobante de pago en la tienda o mándamelo aquí por WhatsApp para autorizarte tu compra.%0A%0APago: '+p.pago+'%0AGracias 🙏';
+let texto='Hola '+p.cliente+' 👡 Soy de '+CONFIG.nombre+'. Vi tu pedido de $'+p.total+' MXN y todavía está PENDIENTE.%0A%0AMándame tu comprobante porfa para autorizarte.%0A%0APago: '+p.pago;
 window.open('https://wa.me/'+tel+'?text='+texto,'_blank');
 }
 function avisarStatusCliente(i,msg){
@@ -399,7 +435,7 @@ let p=DB.pedidos[i]; let tel=p.whats.replace(/\D/g,''); if(tel.length===10) tel=
 window.open('https://wa.me/'+tel+'?text='+encodeURIComponent(msg),'_blank');
 }
 function renderAdminProductos(){
-let h=''; DB.productos.forEach((p,i)=>{let imgs=p.imgs||[p.img]; let minis=''; imgs.forEach(f=>{minis+='<img src="'+f+'" style="width:60px;height:60px;object-fit:cover;border-radius:8px">';}); h+='<div style="background:#1a0f08;padding:14px;border-radius:12px;margin:8px 0"><b>'+p.nombre+'</b> - $'+p.precio+'<br><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">'+minis+'</div>Stock: '+[23,24,25,26,27,28].map(t=>t+': '+(p.stock[t]||0)+(p.stock[t]<=0?' (AGOTADO)':'')).join(' | ')+'<br><button class="btn-rojo" style="margin-top:8px" onclick="borrarProducto('+i+')">🗑️ Eliminar</button></div>';});
+let h=''; DB.productos.forEach((p,i)=>{let imgs=p.imgs||[p.img]; let minis=''; imgs.forEach(f=>{minis+='<img src="'+f+'" style="width:60px;height:60px;object-fit:cover;border-radius:8px">';}); h+='<div style="background:#1a0f08;padding:14px;border-radius:12px;margin:8px 0"><b>'+p.nombre+'</b> - $'+p.precio+'<br><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">'+minis+'</div>Stock: '+[23,24,25,26,27,28].map(t=>t+': '+(p.stock[t]||0)).join(' | ')+'<br><button class="btn-rojo" style="margin-top:8px" onclick="borrarProducto('+i+')">🗑️ Eliminar</button></div>';});
 document.getElementById('adminProductos').innerHTML=h||'<p>Sin productos</p>';
 document.getElementById('contadorProductos').innerText=DB.productos.length;
 }
@@ -409,7 +445,7 @@ let cant=''; [23,24,25,26,27,28].forEach(t=>{if(activasAdmin[t]) cant+='<label>T
 renderAdminProductos();
 let ch=''; document.getElementById('contadorClientes').innerText=CLIENTES.length;
 if(!CLIENTES.length) ch='<p>Sin cuentas todavía</p>';
-CLIENTES.forEach(c=>{let np=DB.pedidos.filter(p=>limpiarWhats(p.whats)===c.whats).length; ch+='<div style="background:#1a0f08;padding:10px;border-radius:10px;margin:6px 0">👤 <b>'+c.nombre+'</b> - WhatsApp: '+c.whats+' - Pedidos: '+np+' - Desde: '+c.fecha+'</div>';});
+CLIENTES.forEach(c=>{let np=DB.pedidos.filter(p=>limpiarWhats(p.whats)===c.whats).length; ch+='<div style="background:#1a0f08;padding:10px;border-radius:10px;margin:6px 0">👤 <b>'+c.nombre+'</b> - WhatsApp: '+c.whats+' - Pedidos: '+np+'</div>';});
 document.getElementById('adminClientes').innerHTML=ch;
 let v=''; if(!DB.pedidos.length) v='<p>Sin pedidos todavía</p>';
 DB.pedidos.slice().reverse().forEach((p,idxRev)=>{
@@ -417,26 +453,23 @@ let i=DB.pedidos.length-1-idxRev;
 let e=textoEstadoPedido(p.estado);
 let cls=p.estado==='PREPARANDO'?'preparando':p.estado==='ENVIANDO'?'enviando':p.estado==='ENTREGADO'?'entregado':p.estado==='RECHAZADO'?'rechazado':'';
 v+='<div class="pedido-card '+cls+'"><b>'+p.cliente+'</b> - '+p.fecha+'<br>WhatsApp: '+p.whats+'<br>Total: <b>$'+p.total+' MXN</b><br>Estado: <b>'+e.icono+' '+p.estado+'</b> - '+e.texto+'<br>Pago: '+p.pago+'<br>Envío: '+(p.envio||'')+'<br>Items: '+p.items.map(it=>it.nombre+' Talla '+it.talla).join(', ')+'<br>';
-if(p.comprobante) v+='<img src="'+p.comprobante+'" style="width:100%;max-height:260px;object-fit:contain;background:#000;border-radius:10px;margin:8px 0" onclick="window.open(this.src)"><br><small>👆 Pícale al comprobante para verlo grande</small><br>';
-else v+='<p style="color:#FFD700">⚠️ Sin comprobante</p>';
+if(p.comprobante) v+='<img src="'+p.comprobante+'" style="width:100%;max-height:260px;object-fit:contain;background:#000;border-radius:10px;margin:8px 0" onclick="window.open(this.src)"><br>';
 if(p.estado==='PENDIENTE'){
 v+='<button class="btn-verde" onclick="autorizarPedido('+i+')">✅ AUTORIZAR → PREPARANDO</button> ';
 v+='<button class="btn-rojo" onclick="rechazarPedido('+i+')">❌ RECHAZAR</button> ';
 v+='<button class="btn-amarillo" onclick="solicitarComprobante('+i+')">📲 PEDIR COMPROBANTE</button>';
 } else if(p.estado==='PREPARANDO'){
 v+='<button class="btn-azul" onclick="marcarEnviando('+i+')">🚚 MARCAR COMO ENVIANDO</button> ';
-v+='<button class="btn-amarillo" onclick="avisarStatusCliente('+i+',\'Hola '+p.cliente+' 👨‍🍳 Tu pedido de '+CONFIG.nombre+' ya está en PREPARANDO PEDIDO, en cuanto lo enviemos te avisamos 🙏\')">📲 Avisar Preparando</button>';
+v+='<button class="btn-amarillo" onclick="avisarStatusCliente('+i+',\'Hola '+p.cliente+' 👨‍🍳 Tu pedido ya está en PREPARANDO PEDIDO\')">📲 Avisar Preparando</button>';
 } else if(p.estado==='ENVIANDO'){
 v+='<button class="btn-verde" onclick="marcarEntregado('+i+')">✅ MARCAR COMO ENTREGADO</button> ';
-v+='<button class="btn-azul" onclick="avisarStatusCliente('+i+',\'Hola '+p.cliente+' 🚚 Tu pedido de '+CONFIG.nombre+' ya va EN CAMINO, al pendiente porfa 🙏\')">📲 Avisar Enviando</button>';
-} else if(p.estado==='ENTREGADO'){
-v+='<p style="color:#25D366">✅ Entregado</p>';
+v+='<button class="btn-azul" onclick="avisarStatusCliente('+i+',\'Hola '+p.cliente+' 🚚 Tu pedido ya va EN CAMINO\')">📲 Avisar Enviando</button>';
 }
 v+='</div>';
 });
 document.getElementById('adminVentas').innerHTML=v;
 }
-function borrarProducto(i){if(!DB.productos[i]) return; let nombre = DB.productos[i].nombre; if(!confirm('¿Borrar "'+nombre+'" de Mis Productos y de la Tienda?')) return; DB.productos.splice(i,1); guardar(); tallaSel={}; cantSel={}; fotoPrincipal={}; renderAdminProductos(); renderTienda(); alert('✅ "'+nombre+'" eliminado');}
+function borrarProducto(i){if(!DB.productos[i]) return; let nombre = DB.productos[i].nombre; if(!confirm('¿Borrar "'+nombre+'"?')) return; DB.productos.splice(i,1); guardar(); tallaSel={}; cantSel={}; fotoPrincipal={}; renderAdminProductos(); renderTienda(); alert('✅ Eliminado');}
 function toggleTallaAdmin(t){activasAdmin[t]=!activasAdmin[t]; if(activasAdmin[t] && !tallasAdmin[t]) tallasAdmin[t]=1; renderAdmin();}
 function comprimirFoto(file, maxAncho){
 return new Promise((resolve)=>{
@@ -458,19 +491,19 @@ reader.readAsDataURL(file);
 }
 async function previewFotos(e){
 let files=e.target.files; if(!files.length) return;
-document.getElementById('infoFotos').innerText='⏳ Comprimiendo fotos... espérame';
+document.getElementById('infoFotos').innerText='⏳ Comprimiendo...';
 for(let f of files){let chica=await comprimirFoto(f,800); fotoTempArr.push(chica); renderPreviewAdmin();}
-document.getElementById('infoFotos').innerText='✅ '+fotoTempArr.length+' foto(s) listas, ya pesan poquito';
+document.getElementById('infoFotos').innerText='✅ '+fotoTempArr.length+' foto(s) listas';
 }
 function renderPreviewAdmin(){let h=''; fotoTempArr.forEach((f,idx)=>{h+='<div><img src="'+f+'"><span onclick="quitarFotoAdmin('+idx+')">✖</span></div>';}); document.getElementById('previewFotosAdmin').innerHTML=h;}
 function quitarFotoAdmin(idx){fotoTempArr.splice(idx,1); renderPreviewAdmin();}
 async function previewComprobante(e){
 let f=e.target.files[0]; if(!f) return;
 document.getElementById('nombreArchivoComp').innerText=f.name.length>22?f.name.slice(0,22)+'…':f.name;
-document.getElementById('infoComprobante').innerText='⏳ Comprimiendo comprobante...';
+document.getElementById('infoComprobante').innerText='⏳ Comprimiendo...';
 comprobanteTemp=await comprimirFoto(f,900);
 let img=document.getElementById('previewComprobante'); img.src=comprobanteTemp; img.style.display='block';
-document.getElementById('infoComprobante').innerText='✅ Comprobante listo para enviar';
+document.getElementById('infoComprobante').innerText='✅ Comprobante listo';
 }
 function agregarProducto(){
 let n=document.getElementById('pNombre').value.trim(); let pr=parseFloat(document.getElementById('pPrecio').value||0);
@@ -484,13 +517,12 @@ DB.productos.push(nuevo);
 try{guardar();}catch(e){DB.productos.pop(); return;}
 document.getElementById('pNombre').value=''; document.getElementById('pPrecio').value=''; document.getElementById('pDesc').value=''; document.getElementById('pImg').value=''; document.getElementById('pFotoFile').value=''; document.getElementById('infoFotos').innerText='';
 fotoTempArr=[]; renderPreviewAdmin(); activasAdmin={}; tallasAdmin={};
-let msg=document.getElementById('msgGuardado'); msg.style.display='block'; msg.innerText='✅ Guardado "'+n+'" con '+imgs.length+' fotos - Ya está abajo en Mis Productos';
+let msg=document.getElementById('msgGuardado'); msg.style.display='block'; msg.innerText='✅ Guardado "'+n+'" - Ya le salió a todos en vivo';
 renderAdminProductos(); renderAdmin(); renderTienda();
-setTimeout(()=>{renderAdminProductos(); document.getElementById('adminProductos').scrollIntoView({behavior:'smooth'});},100);
 setTimeout(()=>{msg.style.display='none';},4000);
 }
-aplicarConfig(); renderTienda(); renderCarrito(); renderPagosCliente(); renderCuenta();
-if(window.location.search.includes('admin')){ setTimeout(()=>{entrarAdmin();},500); }
+initFirebase();
+if(window.location.search.includes('admin')){ setTimeout(()=>{entrarAdmin();},800); }
 </script>
 </body>
-</html>
+  </html>
