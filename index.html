@@ -55,11 +55,12 @@ input,select,textarea{width:100%;padding:11px;margin:6px 0;border-radius:12px;bo
 .file-row span{font-size:12px;color:#666;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mayoreo-activo{background:#e8f5e9;border:2px solid #25D366;padding:8px;border-radius:10px;font-size:13px;font-weight:800;color:#111;margin-top:8px}
 .precios-box{background:#f8f8f8;border-radius:10px;padding:10px;margin:8px 0;line-height:1.5}
-.cliente-card{background:#1a0f08;border:2px solid #555;border-radius:14px;padding:13px;margin:10px 0;line-height:1.5}
+.cliente-card{background:#1a0f08;border:2px solid #555;border-radius:14px;padding:13px;margin:10px 0;line-height:1.5;position:relative}
 .cliente-card.top{border-color:#FFD700;background:#2a2200}
 .historial-cliente{background:#fff;color:#111;border-radius:10px;padding:10px;margin-top:10px;font-size:13px;line-height:1.5}
 .resumen-ventas{background:#FFD700;color:#000;border-radius:14px;padding:14px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;text-align:center;margin:12px 0}
 .resumen-ventas div b{font-size:20px;display:block}
+.btn-x-cliente{position:absolute;top:8px;right:8px;background:#e74c3c;color:#fff;width:32px;height:32px;border-radius:50%;font-size:16px;font-weight:900;padding:0;line-height:1}
 </style>
 </head>
 <body>
@@ -175,6 +176,10 @@ input,select,textarea{width:100%;padding:11px;margin:6px 0;border-radius:12px;bo
 <h3>📦 Mis Productos (<span id="contadorProductos">0</span>)</h3><div id="adminProductos"></div>
 <h3>📊 Control de Ventas por Cliente (<span id="contadorClientes">0</span>)</h3>
 <div id="resumenVentasAdmin"></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
+<button class="btn-rojo" onclick="borrarClientesSinCompras()" style="font-size:13px">🗑️ Borrar a los que NO han comprado</button>
+<button class="btn-gris" onclick="borrarTodosLosClientesPrueba()" style="font-size:13px">🧪 Borrar TODOS los clientes de prueba</button>
+</div>
 <input id="buscadorClientes" placeholder="🔍 Buscar cliente por nombre o WhatsApp..." oninput="renderAdminClientes()" style="background:#fff;color:#000;border:2px solid #ddd">
 <select id="ordenClientes" onchange="renderAdminClientes()" style="background:#fff;color:#000;border:2px solid #ddd"><option value="masDinero">Ordenar: Los que más te compran 💰</option><option value="masPedidos">Ordenar: Los que más pedidos tienen 📦</option><option value="recientes">Ordenar: Más recientes 🕒</option><option value="nombre">Ordenar: Por nombre 🔤</option></select>
 <div id="adminClientes"></div>
@@ -279,6 +284,16 @@ function regresarStock(items){
     let prod=DB.productos.find(x=>x.nombre===c.nombre);
     if(prod && prod.stock.hasOwnProperty(c.talla)) prod.stock[c.talla]=(prod.stock[c.talla]||0)+1;
   });
+}
+function cantidadEnCarrito(nombre, talla){
+  return carrito.filter(c=>c.nombre===nombre && String(c.talla)===String(talla)).length;
+}
+function stockDisponible(nombre, talla){
+  let prod=DB.productos.find(x=>x.nombre===nombre);
+  if(!prod) return 0;
+  let total=(prod.stock[talla]||0);
+  let enCarrito=cantidadEnCarrito(nombre, talla);
+  return Math.max(0, total - enCarrito);
 }
 function guardarClientes(){ guardar(); }
 function guardarSesion(){ localStorage.setItem('huarachesSesion',JSON.stringify(SESION)); }
@@ -417,20 +432,17 @@ function tallasVisibles(p){
   if(!p.stock) return [];
   return TALLAS_TODAS.filter(t=> p.stock.hasOwnProperty(t));
 }
-function tallasDisponiblesTienda(p){
-  return tallasVisibles(p).filter(t=> (p.stock[t]||0) > 0);
-}
 function renderTienda(){
   let q=(document.getElementById('buscador').value||'').toLowerCase(); let h='';
   DB.productos.forEach((p,i)=>{
     if(!p.nombre.toLowerCase().includes(q)) return;
     if(cantSel[i]===undefined) cantSel[i]=0; if(fotoPrincipal[i]===undefined) fotoPrincipal[i]=0;
     let imgs=p.imgs||[p.img]; let fotoActual=imgs[fotoPrincipal[i]]||imgs[0];
-    let tallasVis=tallasDisponiblesTienda(p);
     let tallas='';
-    tallasVis.forEach(t=>{
-      let cant=p.stock[t]||0;
-      tallas+='<span class="talla '+(tallaSel[i]==t?'sel':'')+'" onclick="elegirTalla('+i+','+t+')">'+t+' - '+cant+' disp.</span>';
+    tallasVisibles(p).forEach(t=>{
+      let disp=stockDisponible(p.nombre, t);
+      if(disp<=0) return;
+      tallas+='<span class="talla '+(tallaSel[i]==t?'sel':'')+'" onclick="elegirTalla('+i+','+t+')">'+t+' - '+disp+' disp.</span>';
     });
     if(!tallas) tallas='<p style="font-size:13px;color:#888;background:#f8f8f8;padding:10px;border-radius:10px">😔 Por el momento sin stock - Vuelve pronto</p>';
     let minis=''; imgs.forEach((f,idx)=>{minis+='<img src="'+f+'" class="'+(fotoPrincipal[i]==idx?'sel':'')+'" onclick="event.stopPropagation();cambiarFotoPrincipal('+i+','+idx+')">';});
@@ -449,17 +461,26 @@ function renderTienda(){
   });
   document.getElementById('listaProductos').innerHTML=h||'<p>Sin huaraches - El admin todavía no sube productos</p>'; actualizarUICliente();
 }
-function cambiarCant(i,d){cantSel[i]=Math.max(0,(cantSel[i]||0)+d); renderTienda();}
-function elegirTalla(i,t){tallaSel[i]=t; renderTienda();}
+function cambiarCant(i,d){
+  let p=DB.productos[i]; let t=tallaSel[i];
+  if(d>0 && t){
+    let disp=stockDisponible(p.nombre, t);
+    if((cantSel[i]||0) >= disp){ alert('⚠️ Solo quedan '+disp+' de esa talla disponibles'); return; }
+  }
+  cantSel[i]=Math.max(0,(cantSel[i]||0)+d); renderTienda();
+}
+function elegirTalla(i,t){tallaSel[i]=t; cantSel[i]=0; renderTienda();}
 function agregarCarrito(i){
   let t=tallaSel[i]; if(!t){alert('⚠️ Primero elige una talla'); return;}
   let cant=cantSel[i]||0; if(cant<=0){alert('⚠️ Pícale a +'); return;}
-  let p=DB.productos[i]; if((p.stock[t]||0)<cant){alert('Solo quedan '+(p.stock[t]||0)); return;}
+  let p=DB.productos[i];
+  let disp=stockDisponible(p.nombre, t);
+  if(cant>disp){alert('⚠️ Solo quedan '+disp+' de Talla '+t+' disponibles. Ya tienes '+(cantidadEnCarrito(p.nombre,t))+' en tu carrito.'); return;}
   for(let k=0;k<cant;k++) carrito.push({nombre:p.nombre,precio:p.precio,talla:t});
-  cantSel[i]=0; renderTienda(); renderCarrito();
+  cantSel[i]=0; tallaSel[i]=null; renderTienda(); renderCarrito();
   let totalAhora=carrito.length;
   if(p.precioMayoreo && esMayoreoTotal(totalAhora)) alert('✅ Agregado - Ya llevas '+totalAhora+' pares, te aplica MAYOREO en todo');
-  else alert('✅ Agregado');
+  else alert('✅ Agregado - Te quedan '+(stockDisponible(p.nombre,t))+' de esa talla');
 }
 function calcularCarritoConMayoreo(){
   let totalPares=carrito.length;
@@ -499,7 +520,7 @@ function renderCarrito(){
 function quitarGrupo(nombreEncoded, talla){
   let nombre=decodeURIComponent(nombreEncoded);
   carrito=carrito.filter(c=>!(c.nombre===nombre && String(c.talla)===String(talla)));
-  renderCarrito();
+  renderCarrito(); renderTienda();
 }
 function pedirWhatsApp(){
 if(carrito.length===0){alert('Tu carrito está vacío'); return;}
@@ -597,6 +618,51 @@ function whatsappCliente(whats, nombre){
   let tel=(whats||'').replace(/\D/g,''); if(tel.length===10) tel='52'+tel;
   window.open('https://wa.me/'+tel+'?text='+encodeURIComponent('Hola '+nombre+' 👡 Soy de '+CONFIG.nombre+'. ¿Cómo te va con tus huaraches? Tenemos modelos nuevos 🙏'),' _blank');
 }
+function borrarCliente(whats){
+  let w=limpiarWhats(whats);
+  let c=CLIENTES.find(x=>limpiarWhats(x.whats)===w);
+  let pedidos=DB.pedidos.filter(p=>limpiarWhats(p.whats)===w);
+  let nombre=c?c.nombre:(pedidos.length?pedidos[0].cliente:whats);
+  if(pedidos.length>0){
+    let resp=prompt('⚠️ "'+nombre+'" tiene '+pedidos.length+' pedido(s).\n\nEscribe:\n1 = Borrar SOLO la cuenta, dejar sus pedidos\n2 = Borrar cuenta + TODOS sus pedidos de prueba (regresa stock si estaban pendientes)\n\n¿Qué quieres? Pon 1 o 2');
+    if(resp===null) return;
+    if(resp==='2'){
+      pedidos.forEach(p=>{
+        if((p.estado==='PENDIENTE'||p.estado==='PREPARANDO'||p.estado==='ENVIANDO') && p.stockDescontado!==false){ regresarStock(p.items); }
+      });
+      DB.pedidos=DB.pedidos.filter(p=>limpiarWhats(p.whats)!==w);
+    } else if(resp!=='1'){
+      alert('Pon 1 o 2');
+      return;
+    }
+  } else {
+    if(!confirm('¿Borrar a "'+nombre+'" ('+whats+')?\nNo tiene pedidos, solo se borra su cuenta.')) return;
+  }
+  CLIENTES=CLIENTES.filter(x=>limpiarWhats(x.whats)!==w);
+  if(SESION && limpiarWhats(SESION.whats)===w){ SESION=null; guardarSesion(); }
+  delete historialAbierto[w];
+  guardar(); renderAdmin(); renderTienda();
+  alert('✅ Cliente "'+nombre+'" eliminado');
+}
+function borrarClientesSinCompras(){
+  let sinCompras=CLIENTES.filter(c=> DB.pedidos.filter(p=>limpiarWhats(p.whats)===limpiarWhats(c.whats)).length===0);
+  if(!sinCompras.length){ alert('No hay clientes sin compras, todos ya compraron o ya los borraste'); return; }
+  if(!confirm('¿Borrar a '+sinCompras.length+' cliente(s) que NO han comprado nada?\n\n'+sinCompras.map(c=>c.nombre+' - '+c.whats).join('\n')) ) return;
+  let whatsSet=sinCompras.map(c=>limpiarWhats(c.whats));
+  CLIENTES=CLIENTES.filter(c=>!whatsSet.includes(limpiarWhats(c.whats)));
+  guardar(); renderAdmin();
+  alert('✅ Se borraron '+sinCompras.length+' clientes sin compras');
+}
+function borrarTodosLosClientesPrueba(){
+  if(!confirm('⚠️ ¿Borrar TODOS los clientes y TODOS sus pedidos de prueba?\n\nEsto deja tu tienda limpia para empezar de verdad.\nTu stock y productos NO se borran, solo clientes y pedidos.\n\n¿Seguro?')) return;
+  let confirm2=prompt('Para confirmar escribe BORRAR');
+  if(confirm2!=='BORRAR'){ alert('No se borró nada'); return; }
+  DB.pedidos.forEach(p=>{
+    if((p.estado==='PENDIENTE'||p.estado==='PREPARANDO'||p.estado==='ENVIANDO') && p.stockDescontado!==false){ regresarStock(p.items); }
+  });
+  CLIENTES=[]; DB.pedidos=[]; SESION=null; guardarSesion(); guardar(); renderAdmin(); renderTienda();
+  alert('✅ Tienda limpia. Ya puedes empezar con clientes reales.');
+}
 function renderAdminClientes(){
   let cont=document.getElementById('adminClientes'); if(!cont) return;
   let resumenEl=document.getElementById('resumenVentasAdmin');
@@ -638,7 +704,7 @@ function renderAdminClientes(){
         historial+='</div>';
       }
     }
-    h+='<div class="cliente-card '+(esTop?'top':'')+'">'+(esTop?'🏆 <b>MEJOR CLIENTE</b><br>':'')+'<b>👤 '+c.nombre+'</b> '+(c.sinCuenta?'<span style="background:#FFD700;color:#000;padding:2px 8px;border-radius:10px;font-size:11px">SIN CUENTA - Pidió por WhatsApp</span>':'')+'<br>WhatsApp: '+c.whats+'<br>📦 Pedidos: <b>'+x.pedidos.length+'</b> '+(pendientes?' <span style="background:#FF9800;color:#fff;padding:2px 8px;border-radius:10px;font-size:11px">'+pendientes+' PENDIENTE</span>':'')+' | 👟 Pares comprados: <b>'+x.totalPares+'</b><br>💰 Total que te ha comprado: <b>$'+x.totalVendido+' MXN</b> | ✅ Entregados: '+x.entregados.length+'<br>🕒 Última compra: '+x.ultima+'<br><label style="font-size:12px">📝 Nota privada (solo tú la ves):</label><input id="nota-'+c.whats+'" value="'+(c.notas||'').replace(/"/g,'')+'" placeholder="Ej: Cliente fiel, le gusta el café, paga rápido" style="background:#fff;color:#000;border:2px solid #ddd;margin:4px 0"><button class="btn-gris" style="padding:8px 12px;font-size:12px" onclick="guardarNotaCliente(\''+c.whats+'\')">💾 Guardar nota</button><br><div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn-cafe" style="font-size:12px" onclick="toggleHistorialCliente(\''+c.whats+'\')">📋 '+(historialAbierto[c.whats]?'Ocultar historial':'Ver historial')+'</button><button class="btn-verde" style="font-size:12px" onclick="whatsappCliente(\''+c.whats+'\',\''+c.nombre.replace(/'/g,'')+'\')">📲 WhatsApp</button></div>'+historial+'</div>';
+    h+='<div class="cliente-card '+(esTop?'top':'')+'"><button class="btn-x-cliente" title="Borrar cliente" onclick="borrarCliente(\''+c.whats+'\')">✖</button>'+(esTop?'🏆 <b>MEJOR CLIENTE</b><br>':'')+'<b>👤 '+c.nombre+'</b> '+(c.sinCuenta?'<span style="background:#FFD700;color:#000;padding:2px 8px;border-radius:10px;font-size:11px">SIN CUENTA - Pidió por WhatsApp</span>':'')+'<br>WhatsApp: '+c.whats+'<br>📦 Pedidos: <b>'+x.pedidos.length+'</b> '+(pendientes?' <span style="background:#FF9800;color:#fff;padding:2px 8px;border-radius:10px;font-size:11px">'+pendientes+' PENDIENTE</span>':'')+' | 👟 Pares comprados: <b>'+x.totalPares+'</b><br>💰 Total que te ha comprado: <b>$'+x.totalVendido+' MXN</b> | ✅ Entregados: '+x.entregados.length+'<br>🕒 Última compra: '+x.ultima+'<br><label style="font-size:12px">📝 Nota privada (solo tú la ves):</label><input id="nota-'+c.whats+'" value="'+(c.notas||'').replace(/"/g,'')+'" placeholder="Ej: Cliente fiel, le gusta el café, paga rápido" style="background:#fff;color:#000;border:2px solid #ddd;margin:4px 0"><button class="btn-gris" style="padding:8px 12px;font-size:12px" onclick="guardarNotaCliente(\''+c.whats+'\')">💾 Guardar nota</button><br><div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn-cafe" style="font-size:12px" onclick="toggleHistorialCliente(\''+c.whats+'\')">📋 '+(historialAbierto[c.whats]?'Ocultar historial':'Ver historial')+'</button><button class="btn-verde" style="font-size:12px" onclick="whatsappCliente(\''+c.whats+'\',\''+c.nombre.replace(/'/g,'')+'\')">📲 WhatsApp</button><button class="btn-rojo" style="font-size:12px" onclick="borrarCliente(\''+c.whats+'\')">🗑️ Borrar cliente</button></div>'+historial+'</div>';
   });
   cont.innerHTML=h;
 }
